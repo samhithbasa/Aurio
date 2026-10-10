@@ -699,44 +699,49 @@ class AurioAiAssistantEngine(
         }
 
         // 22. Navigation Commands
-        if (clean.contains("library") || clean.contains("my library")) {
+        if (clean.contains("library") || clean.contains("my library") || clean.contains("library tab")) {
             return AssistantIntent.NavigateScreen(AppNavScreen.LIBRARY)
         }
-        if (clean.contains("liked song") || clean.contains("favorites") || clean.contains("favorite songs") || clean.contains("my liked")) {
+        if (clean.contains("liked song") || clean.contains("liked tab") || clean.contains("favorites") || clean.contains("favorite songs") || clean.contains("my liked")) {
             return AssistantIntent.NavigateScreen(AppNavScreen.LIKED_SONGS)
         }
-        if (clean in listOf("downloads", "my downloads", "open downloads", "go to downloads", "show downloads", "offline songs", "downloaded songs", "downloaded music")) {
+        if (clean.contains("download tab") || clean.contains("downloads tab") ||
+            clean.contains("offline tab") || clean.contains("offline song") ||
+            clean.contains("downloaded song") || clean.contains("downloaded music") ||
+            clean in listOf("downloads", "my downloads", "open downloads", "go to downloads", "show downloads", "downloads screen", "download screen") ||
+            clean.contains("go to download") || clean.contains("open download") || clean.contains("show download") || clean.contains("downloads screen")
+        ) {
             return AssistantIntent.NavigateScreen(AppNavScreen.DOWNLOADS)
         }
-        if (clean.contains("go to download") || clean.contains("open download") || clean.contains("show download") || clean.contains("downloads screen")) {
-            return AssistantIntent.NavigateScreen(AppNavScreen.DOWNLOADS)
-        }
-        if (clean.contains("profile") || clean.contains("my account") || clean.contains("account settings")) {
+        if (clean.contains("profile") || clean.contains("my account") || clean.contains("account settings") || clean.contains("profile tab")) {
             return AssistantIntent.NavigateScreen(AppNavScreen.PROFILE)
         }
-        if (clean.contains("my playlists") || clean.contains("all playlists") || clean.contains("show playlists")) {
+        if (clean.contains("my playlists") || clean.contains("all playlists") || clean.contains("show playlists") || clean.contains("playlist tab") || clean.contains("playlists tab")) {
             return AssistantIntent.NavigateScreen(AppNavScreen.PLAYLISTS_SEE_ALL)
         }
-        if (clean.contains("for you") || clean.contains("recommended") || clean.contains("recommendations")) {
+        if (clean.contains("for you") || clean.contains("recommended") || clean.contains("recommendations") || clean.contains("for you tab")) {
             return AssistantIntent.NavigateScreen(AppNavScreen.FOR_YOU_SEE_ALL)
         }
-        if (clean.contains("recently played") || clean.contains("recent songs") || clean.contains("history")) {
+        if (clean.contains("recently played") || clean.contains("recent songs") || clean.contains("history") || clean.contains("recent tab")) {
             return AssistantIntent.NavigateScreen(AppNavScreen.RECENTLY_PLAYED_SEE_ALL)
         }
-        if (clean.contains("popular artist") || clean.contains("top artists") || clean.contains("artists")) {
+        if (clean.contains("popular artist") || clean.contains("top artists") || clean.contains("artists") || clean.contains("artist tab") || clean.contains("artists tab")) {
             return AssistantIntent.NavigateScreen(AppNavScreen.POPULAR_ARTISTS_SEE_ALL)
         }
-        if (clean.contains("popular songs") || clean.contains("top charts") || clean.contains("charts")) {
+        if (clean.contains("popular songs") || clean.contains("top charts") || clean.contains("charts") || clean.contains("popular tab") || clean.contains("charts tab")) {
             return AssistantIntent.NavigateScreen(AppNavScreen.POPULAR_SEE_ALL)
         }
         if (clean.contains("import spotify") || clean.contains("spotify playlist") || clean.contains("import playlist")) {
             return AssistantIntent.OpenPanel(AssistantUiAction.OPEN_SPOTIFY_IMPORT)
         }
-        if (clean.contains("home") || clean.contains("explore") || clean.contains("main screen")) {
+        if (clean.contains("home") || clean.contains("explore") || clean.contains("main screen") || clean.contains("home tab")) {
             return AssistantIntent.NavigateScreen(AppNavScreen.HOME)
         }
-        if (clean.contains("listen together") || clean.contains("rooms") || clean.contains("party mode") || clean.contains("live room")) {
+        if (clean.contains("listen together") || clean.contains("rooms") || clean.contains("party mode") || clean.contains("live room") || clean.contains("room tab")) {
             return AssistantIntent.NavigateScreen(AppNavScreen.LISTEN_TOGETHER)
+        }
+        if (clean.contains("search tab") || clean in listOf("search screen", "open search", "search", "search page", "go to search")) {
+            return AssistantIntent.NavigateScreen(AppNavScreen.SEARCH_SEE_ALL)
         }
 
         // 23. Complete Android OS Operations (Flashlight, Apps, Alarms, Timers, Settings, Telephony/SMS/WhatsApp, System Volume)
@@ -1091,7 +1096,10 @@ class AurioAiAssistantEngine(
         }
 
         // 5. Calls & Telephony / SMS / WhatsApp
-        val callRegex = Regex("^(?:call|dial|phone)\\s+(.*)$", RegexOption.IGNORE_CASE)
+        if (clean in listOf("call", "phone", "dial", "dialer", "open dialer", "open phone", "make a call", "make call")) {
+            return AssistantIntent.ExecuteOsAction(OsActionIntent.MakeCall(""))
+        }
+        val callRegex = Regex("^(?:call|dial|phone|make\\s+(?:a\\s+)?call\\s+to|call\\s+to)\\s+(.*)$", RegexOption.IGNORE_CASE)
         val callMatch = callRegex.find(clean)
         if (callMatch != null) {
             val target = callMatch.groupValues[1].trim()
@@ -1100,22 +1108,64 @@ class AurioAiAssistantEngine(
             }
         }
 
-        val smsRegex = Regex("^(?:send\\s+(?:a\\s+)?(?:message|sms|text)(?:\\s+to)?|message|text|sms)\\s+([a-zA-Z0-9]+)(?:\\s+(.*))?$", RegexOption.IGNORE_CASE)
-        val smsMatch = smsRegex.find(clean)
-        if (smsMatch != null) {
-            val contact = smsMatch.groupValues[1].trim()
-            val msg = smsMatch.groupValues[2].trim()
-            if (contact.isNotBlank()) {
-                return AssistantIntent.ExecuteOsAction(OsActionIntent.SendSms(recipient = contact, message = msg))
+        // WhatsApp Messaging & App Launch
+        if (clean.contains("whatsapp")) {
+            if (clean in listOf("open whatsapp", "launch whatsapp", "start whatsapp", "whatsapp")) {
+                return AssistantIntent.ExecuteOsAction(OsActionIntent.OpenWhatsApp())
             }
+
+            var textAfter = clean
+                .removePrefix("send a whatsapp message to ")
+                .removePrefix("send a whatsapp message ")
+                .removePrefix("send whatsapp message to ")
+                .removePrefix("send whatsapp message ")
+                .removePrefix("send message on whatsapp to ")
+                .removePrefix("send a message on whatsapp to ")
+                .removePrefix("send whatsapp to ")
+                .removePrefix("send whatsapp ")
+                .removePrefix("whatsapp message to ")
+                .removePrefix("whatsapp message ")
+                .removePrefix("whatsapp to ")
+                .removePrefix("whatsapp ")
+                .trim()
+
+            val toIndex = textAfter.indexOf(" to ")
+            val recipient: String?
+            val message: String?
+            if (toIndex != -1) {
+                val afterTo = textAfter.substring(toIndex + 4).trim()
+                val parts = afterTo.split(" ", limit = 2)
+                recipient = parts.getOrNull(0)
+                message = parts.getOrNull(1) ?: textAfter.substring(0, toIndex).trim()
+            } else {
+                val parts = textAfter.split(" ", limit = 2)
+                if (parts.size > 1 && parts[0].length in 1..25) {
+                    recipient = parts[0]
+                    message = parts[1]
+                } else {
+                    recipient = null
+                    message = textAfter.ifBlank { null }
+                }
+            }
+
+            return AssistantIntent.ExecuteOsAction(OsActionIntent.OpenWhatsApp(recipient = recipient, message = message))
         }
 
-        if (clean.contains("whatsapp")) {
-            val waRegex = Regex("^(?:send\\s+whatsapp\\s+(?:to\\s+)?|whatsapp\\s+)?([a-zA-Z0-9]+)?(?:\\s+(.*))?$", RegexOption.IGNORE_CASE)
-            val waMatch = waRegex.find(clean)
-            val contact = waMatch?.groupValues?.getOrNull(1)?.takeIf { it != "whatsapp" }?.trim()
-            val msg = waMatch?.groupValues?.getOrNull(2)?.trim()
-            return AssistantIntent.ExecuteOsAction(OsActionIntent.OpenWhatsApp(recipient = contact, message = msg))
+        // SMS Messaging
+        val smsPrefixes = listOf(
+            "send a message to ", "send a text to ", "send an sms to ", "send message to ", "send text to ", "send sms to ",
+            "send message ", "send text ", "send sms ", "message to ", "text to ", "sms to ", "message ", "text ", "sms "
+        )
+        for (prefix in smsPrefixes) {
+            if (clean.startsWith(prefix)) {
+                val remainder = clean.removePrefix(prefix).trim()
+                val parts = remainder.split(" ", limit = 2)
+                val recipient = parts.getOrNull(0).orEmpty()
+                val message = parts.getOrNull(1).orEmpty()
+                if (recipient.isNotBlank() && recipient !in listOf("music", "song", "audio", "player")) {
+                    return AssistantIntent.ExecuteOsAction(OsActionIntent.SendSms(recipient = recipient, message = message))
+                }
+            }
         }
 
         // 6. Launch / Open Apps (e.g., "open youtube", "launch camera", "open instagram", "open calculator")

@@ -83,8 +83,10 @@ class AurioAssistantService : Service() {
     private fun initWakeWordEngine() {
         try {
             val wakeWordManager = AurioWakeWordManager.getInstance(applicationContext)
-            wakeWordManager.onExecutionResult = { result ->
-                Log.d(TAG, "Background AI Command executed: ${result.spokenResponse}")
+            serviceScope.launch {
+                wakeWordManager.executionResultFlow.collect { result ->
+                    Log.d(TAG, "Background AI Command executed: ${result.spokenResponse}")
+                }
             }
             wakeWordManager.startContinuousListening()
             Log.d(TAG, "AurioAssistantService assistant engine ready (singleton).")

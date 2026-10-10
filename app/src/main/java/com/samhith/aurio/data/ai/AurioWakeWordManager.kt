@@ -10,6 +10,7 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.util.Log
+import com.samhith.aurio.AppNavScreen
 import com.samhith.aurio.MainActivity
 import com.samhith.aurio.data.library.LibraryRepository
 import com.samhith.aurio.data.music.MusicRepository
@@ -18,8 +19,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -137,6 +141,9 @@ class AurioWakeWordManager private constructor(
     private val _rmsVolume = MutableStateFlow(0f)
     val rmsVolume: StateFlow<Float> = _rmsVolume.asStateFlow()
 
+    private val _executionResultFlow = MutableSharedFlow<AiExecutionResult>(extraBufferCapacity = 64)
+    val executionResultFlow: SharedFlow<AiExecutionResult> = _executionResultFlow.asSharedFlow()
+
     var onExecutionResult: ((AiExecutionResult) -> Unit)? = null
 
     init {
@@ -153,14 +160,21 @@ class AurioWakeWordManager private constructor(
             if (sessionMode != AssistantMode.FLOATING) {
                 endSession(releaseOverlay = true)
             }
+        } else {
+            if (canArmHotword() && sessionMode == null && _state.value == AssistantWakeState.IDLE) {
+                startListeningInternal()
+            }
         }
     }
 
-    private fun canArmHotword(): Boolean = false
+    private fun canArmHotword(): Boolean = isRunning && isAppInForeground && isHandsFreeEnabled
 
     fun setHandsFreeHotword(enabled: Boolean) {
         isHandsFreeEnabled = enabled
         prefs.edit().putBoolean(PREF_HANDS_FREE, enabled).apply()
+        if (enabled && canArmHotword() && sessionMode == null && _state.value == AssistantWakeState.IDLE) {
+            startListeningInternal()
+        }
     }
 
     fun isHandsFreeHotwordEnabled(): Boolean = isHandsFreeEnabled
@@ -302,6 +316,13 @@ class AurioWakeWordManager private constructor(
             }
 
             _state.value = AssistantWakeState.IDLE
+            if (canArmHotword()) {
+                mainHandler.postDelayed({
+                    if (canArmHotword() && sessionMode == null && _state.value == AssistantWakeState.IDLE) {
+                        startListeningInternal()
+                    }
+                }, 600)
+            }
         }
 
         override fun onResults(results: Bundle?) {
@@ -311,7 +332,18 @@ class AurioWakeWordManager private constructor(
             if (!matches.isNullOrEmpty()) {
                 handleRecognizedSpeechCandidates(matches)
             } else {
-                endSession(releaseOverlay = true)
+                if (sessionMode != null) {
+                    endSession(releaseOverlay = true)
+                } else {
+                    _state.value = AssistantWakeState.IDLE
+                    if (canArmHotword()) {
+                        mainHandler.postDelayed({
+                            if (canArmHotword() && sessionMode == null && _state.value == AssistantWakeState.IDLE) {
+                                startListeningInternal()
+                            }
+                        }, 400)
+                    }
+                }
             }
         }
 
@@ -542,6 +574,13 @@ class AurioWakeWordManager private constructor(
                 }
             } else {
                 _state.value = AssistantWakeState.IDLE
+                if (canArmHotword()) {
+                    mainHandler.postDelayed({
+                        if (canArmHotword() && sessionMode == null && _state.value == AssistantWakeState.IDLE) {
+                            startListeningInternal()
+                        }
+                    }, 400)
+                }
             }
         } else if (_state.value == AssistantWakeState.AWAKE_LISTENING || _state.value == AssistantWakeState.PROCESSING) {
             // Prefer candidates that map to a direct command over the song-search fallback
@@ -628,6 +667,13 @@ class AurioWakeWordManager private constructor(
         }
         wasPlayingBeforeAwake = false
         _state.value = AssistantWakeState.IDLE
+        if (canArmHotword()) {
+            mainHandler.postDelayed({
+                if (canArmHotword() && sessionMode == null && _state.value == AssistantWakeState.IDLE) {
+                    startListeningInternal()
+                }
+            }, 600)
+        }
     }
 
     /** Closes a session that the user opened but never spoke into, so the mic is never left hot. */
@@ -716,10 +762,23 @@ class AurioWakeWordManager private constructor(
         executeVoiceCommand(query)
     }
 
-    private fun bringAppToForeground() {
+    private fun bringAppToForeground(
+        targetScreen: AppNavScreen? = null,
+        uiAction: AssistantUiAction? = null,
+        searchQuery: String? = null
+    ) {
         try {
             val intent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                if (targetScreen != null) {
+                    putExtra(EXTRA_TARGET_SCREEN, targetScreen.name)
+                }
+                if (uiAction != null) {
+                    putExtra(EXTRA_UI_ACTION, uiAction.name)
+                }
+                if (!searchQuery.isNullOrBlank()) {
+                    putExtra(EXTRA_SEARCH_QUERY, searchQuery)
+                }
             }
             context.startActivity(intent)
         } catch (e: Exception) {
@@ -770,15 +829,30 @@ class AurioWakeWordManager private constructor(
         _isOverlayVisible.value = true
         _state.value = AssistantWakeState.SPEAKING
 
+        val targetScreen = when (intent) {
+            is AssistantIntent.NavigateScreen -> intent.target
+            is AssistantIntent.SearchMusic -> AppNavScreen.SEARCH_SEE_ALL
+            else -> null
+        }
+        val uiAction = when (intent) {
+            is AssistantIntent.OpenPanel -> intent.action
+            else -> null
+        }
+        val searchQuery = when (intent) {
+            is AssistantIntent.SearchMusic -> intent.query
+            else -> null
+        }
+
         // 3. Only pull the app forward for things that need the UI (navigation, search, panels)
         if (aiEngine.requiresAppForeground(intent) && !isAppInForeground) {
-            bringAppToForeground()
+            bringAppToForeground(targetScreen, uiAction, searchQuery)
         }
 
         // 4. Finish the work that needs I/O (song search, downloads) off the critical path
         scope.launch {
             try {
                 val result = aiEngine.execute(intent, sideEffectsApplied = sideEffectsApplied)
+                _executionResultFlow.tryEmit(result)
                 onExecutionResult?.invoke(result)
             } catch (e: Exception) {
                 Log.e(TAG, "Error executing AI command: ${e.message}")
@@ -798,13 +872,15 @@ class AurioWakeWordManager private constructor(
     }
 
     /**
-     * Arms the assistant so it can be called. This does NOT take the microphone:
-     * the mic stays closed until the user taps the Siri wave orb.
+     * Arms the assistant so it can be called hands-free with "Hey Aurio" or manually.
      */
     fun startContinuousListening() {
         isRunning = true
         if (sessionMode == null) {
             _state.value = AssistantWakeState.IDLE
+            if (canArmHotword()) {
+                startListeningInternal()
+            }
         }
     }
 
@@ -891,6 +967,10 @@ class AurioWakeWordManager private constructor(
     }
 
     companion object {
+        const val EXTRA_TARGET_SCREEN = "com.samhith.aurio.TARGET_SCREEN"
+        const val EXTRA_UI_ACTION = "com.samhith.aurio.UI_ACTION"
+        const val EXTRA_SEARCH_QUERY = "com.samhith.aurio.SEARCH_QUERY"
+
         private const val PREF_HANDS_FREE = "hands_free_hotword_enabled"
 
         /** Upper bound on biasing phrases; long lists slow recognizers down and dilute the bias. */

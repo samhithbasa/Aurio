@@ -111,13 +111,36 @@ enum class AppNavScreen {
 class MainActivity : ComponentActivity() {
 
     private val openFullPlayerRequest = kotlinx.coroutines.flow.MutableStateFlow(false)
+    private val pendingTargetScreen = kotlinx.coroutines.flow.MutableStateFlow<AppNavScreen?>(null)
+    private val pendingUiAction = kotlinx.coroutines.flow.MutableStateFlow<AssistantUiAction?>(null)
+    private val pendingSearchQuery = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+
+    private fun handleNavigationIntent(intent: Intent?) {
+        if (intent == null) return
+        if (intent.getBooleanExtra("OPEN_FULL_PLAYER", false)) {
+            openFullPlayerRequest.value = true
+        }
+        intent.getStringExtra(AurioWakeWordManager.EXTRA_TARGET_SCREEN)?.let { screenName ->
+            try {
+                pendingTargetScreen.value = AppNavScreen.valueOf(screenName)
+            } catch (_: Exception) {}
+        }
+        intent.getStringExtra(AurioWakeWordManager.EXTRA_UI_ACTION)?.let { actionName ->
+            try {
+                pendingUiAction.value = AssistantUiAction.valueOf(actionName)
+            } catch (_: Exception) {}
+        }
+        intent.getStringExtra(AurioWakeWordManager.EXTRA_SEARCH_QUERY)?.let { query ->
+            if (query.isNotBlank()) {
+                pendingSearchQuery.value = query
+            }
+        }
+    }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.getBooleanExtra("OPEN_FULL_PLAYER", false)) {
-            openFullPlayerRequest.value = true
-        }
+        handleNavigationIntent(intent)
     }
 
     override fun onResume() {
@@ -169,9 +192,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         AurioDynamicIslandOverlayManager.getInstance(this).setAppInForeground(true)
         AurioSystemOverlayManager.getInstance(this).setAppInForeground(true)
-        if (intent?.getBooleanExtra("OPEN_FULL_PLAYER", false) == true) {
-            openFullPlayerRequest.value = true
-        }
+        handleNavigationIntent(intent)
         // Light Apple theme: always dark status/navigation icons, even when the phone is in dark mode
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
@@ -317,17 +338,67 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                val intentTargetScreen by pendingTargetScreen.collectAsState()
+                val intentUiAction by pendingUiAction.collectAsState()
+                val intentSearchQuery by pendingSearchQuery.collectAsState()
+
+                LaunchedEffect(intentTargetScreen) {
+                    intentTargetScreen?.let { target ->
+                        if (currentScreen != AppNavScreen.SPLASH && currentScreen != AppNavScreen.AUTH) {
+                            currentScreen = target
+                            pendingTargetScreen.value = null
+                        }
+                    }
+                }
+
+                LaunchedEffect(intentUiAction) {
+                    intentUiAction?.let { action ->
+                        when (action) {
+                            AssistantUiAction.OPEN_FULL_PLAYER -> isFullPlayerVisible = true
+                            AssistantUiAction.CLOSE_FULL_PLAYER -> isFullPlayerVisible = false
+                            AssistantUiAction.OPEN_SPOTIFY_IMPORT -> showSpotifyImportDialog = true
+                            AssistantUiAction.OPEN_LYRICS,
+                            AssistantUiAction.OPEN_QUEUE,
+                            AssistantUiAction.OPEN_EQUALIZER,
+                            AssistantUiAction.OPEN_HAPTICS,
+                            AssistantUiAction.OPEN_SLEEP_TIMER -> {
+                                isFullPlayerVisible = true
+                                assistantPanelRequest = action
+                            }
+                        }
+                        pendingUiAction.value = null
+                    }
+                }
+
+                LaunchedEffect(intentSearchQuery) {
+                    intentSearchQuery?.let { query ->
+                        activeSearchQuery = query
+                        activeSearchCategory = SearchCategory.ALL
+                        if (currentScreen != AppNavScreen.SPLASH && currentScreen != AppNavScreen.AUTH) {
+                            currentScreen = AppNavScreen.SEARCH_SEE_ALL
+                        }
+                        pendingSearchQuery.value = null
+                    }
+                }
+
                 LaunchedEffect(wakeWordManager) {
-                    wakeWordManager.onExecutionResult = { result ->
+                    wakeWordManager.executionResultFlow.collect { result ->
                         if (result.bannerMessage != null) {
                             showBanner(result.bannerMessage)
                         }
                         if (result.searchQuery != null) {
                             activeSearchQuery = result.searchQuery
                             activeSearchCategory = SearchCategory.ALL
+                            if (currentScreen != AppNavScreen.SPLASH && currentScreen != AppNavScreen.AUTH) {
+                                currentScreen = AppNavScreen.SEARCH_SEE_ALL
+                            }
                         }
                         if (result.targetScreen != null) {
-                            currentScreen = result.targetScreen
+                            if (currentScreen == AppNavScreen.SPLASH) {
+                                pendingTargetScreen.value = result.targetScreen
+                            } else {
+                                currentScreen = result.targetScreen
+                            }
                         }
                         // Voice-driven UI: "show lyrics", "open the queue", "equalizer", …
                         when (result.uiAction) {
@@ -417,15 +488,17 @@ class MainActivity : ComponentActivity() {
                                         SplashScreen(
                                             logoBitmap = logoBitmap,
                                             onSplashFinished = {
+                                                val dest = pendingTargetScreen.value ?: AppNavScreen.HOME
                                                 currentScreen = if (currentUser != null) {
                                                     if (openFullPlayerRequest.value) {
                                                         isFullPlayerVisible = true
                                                         openFullPlayerRequest.value = false
                                                     }
-                                                    AppNavScreen.HOME
+                                                    dest
                                                 } else {
                                                     AppNavScreen.AUTH
                                                 }
+                                                pendingTargetScreen.value = null
                                             }
                                         )
                                     }
