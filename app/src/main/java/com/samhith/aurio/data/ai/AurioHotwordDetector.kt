@@ -141,17 +141,17 @@ class AurioHotwordDetector(
     }
 
     /**
-     * VOICE_COMMUNICATION is the capture path on which vendor audio stacks run their echo
-     * cancellation. VOICE_RECOGNITION is kept as a switchable fallback for devices where
-     * communication capture behaves badly (pref "hotword_audio_source" = "recognition").
+     * VOICE_COMMUNICATION is the capture path on which vendor audio stacks run hardware echo
+     * cancellation. This is essential for cancelling the phone's own speaker music so the wake
+     * word can be recognized clearly during playback.
      */
     private fun resolveAudioSource(): Int {
         val pref = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getString(PREF_AUDIO_SOURCE, "recognition")
-        return if (pref == "communication") {
-            MediaRecorder.AudioSource.VOICE_COMMUNICATION
-        } else {
+            .getString(PREF_AUDIO_SOURCE, "communication")
+        return if (pref == "recognition") {
             MediaRecorder.AudioSource.VOICE_RECOGNITION
+        } else {
+            MediaRecorder.AudioSource.VOICE_COMMUNICATION
         }
     }
 
@@ -360,9 +360,12 @@ class AurioHotwordDetector(
         private fun attachNoiseSuppressor(sessionId: Int): NoiseSuppressor? {
             if (!NoiseSuppressor.isAvailable()) return null
             return try {
-                NoiseSuppressor.create(sessionId)?.apply { enabled = true }
+                // Keep noise suppressor disabled: Android's telephony noise suppression aggressively
+                // filters out voices further than 6 inches away as ambient noise. Leaving it disabled
+                // ensures room-distance and desk-distance voice retains full clarity.
+                NoiseSuppressor.create(sessionId)?.apply { enabled = false }
             } catch (e: Exception) {
-                Log.w(TAG, "Noise suppressor could not be attached: ${e.message}")
+                Log.w(TAG, "Noise suppressor could not be configured: ${e.message}")
                 null
             }
         }
@@ -387,11 +390,13 @@ class AurioHotwordDetector(
         private const val CHUNK_SAMPLES = OpenWakeWordModel.CHUNK_SAMPLES
 
         /**
-         * Score needed to wake. Tuned for natural voice pickup from across the room
-         * and over speaker music without requiring the user to speak into the mic.
+         * Score needed to wake.
+         * In quiet conditions, 0.30f avoids accidental whispering/room murmurs.
+         * Over speaker music, acoustic bleed reduces scores to ~0.20-0.30f,
+         * so 0.22f ensures the wake phrase triggers promptly while songs play.
          */
         private const val QUIET_THRESHOLD = 0.30f
-        private const val MUSIC_THRESHOLD = 0.35f
+        private const val MUSIC_THRESHOLD = 0.22f
 
         /** Loudness the mic must have heard recently: -80 dBFS ensures far-field voice is never discarded. */
         private const val SPEECH_FLOOR_DBFS = -80.0
@@ -405,7 +410,7 @@ class AurioHotwordDetector(
         /** Mic level is logged once per this many chunks (~2 s). */
         private const val LEVEL_LOG_CHUNKS = 25
 
-        private const val TRIGGER_DEBOUNCE_MS = 2000L
+        private const val TRIGGER_DEBOUNCE_MS = 1500L
 
         private const val PREFS_NAME = "aurio_assistant_prefs"
         private const val PREF_AUDIO_SOURCE = "hotword_audio_source"
