@@ -4,6 +4,8 @@ import android.content.Context
 import android.media.AudioManager
 import android.util.Log
 import com.samhith.aurio.AppNavScreen
+import com.samhith.aurio.data.ai.os.OsActionCoordinator
+import com.samhith.aurio.data.ai.os.OsActionIntent
 import com.samhith.aurio.data.download.DownloadManager
 import com.samhith.aurio.data.library.LibraryRepository
 import com.samhith.aurio.data.music.MusicRepository
@@ -78,12 +80,13 @@ sealed class AssistantIntent {
     object StopAssistant : AssistantIntent()
     data class WakeWordGreeting(val prompt: String) : AssistantIntent()
     data class GeneralChat(val responseText: String) : AssistantIntent()
+    data class ExecuteOsAction(val osIntent: OsActionIntent) : AssistantIntent()
 }
 
 /**
  * Intelligent Siri-Style NLP & Action Engine for Aurio AI Assistant.
  * Parses spoken natural language into playback, library, player-panel, equalizer, haptics,
- * sleep-timer, navigation and search intents with robust phonetic tolerance.
+ * sleep-timer, navigation, search and complete Android OS automation intents.
  */
 class AurioAiAssistantEngine(
     private val context: Context,
@@ -93,6 +96,7 @@ class AurioAiAssistantEngine(
 ) {
 
     private val TAG = "AurioAiEngine"
+    private val osCoordinator = OsActionCoordinator.getInstance(context)
 
     /** First thing the assistant says after the wake word. */
     fun getRandomGreeting(): String = "What's the vibe?"
@@ -425,6 +429,21 @@ class AurioAiAssistantEngine(
 
             is AssistantIntent.StopAssistant -> "Okay."
             is AssistantIntent.GeneralChat -> intent.responseText
+            is AssistantIntent.ExecuteOsAction -> when (val os = intent.osIntent) {
+                is OsActionIntent.ToggleFlashlight -> when (os.enable) {
+                    true -> "Turning on flashlight."
+                    false -> "Turning off flashlight."
+                    null -> "Flashlight."
+                }
+                is OsActionIntent.AdjustVolume -> "Adjusting volume."
+                is OsActionIntent.LaunchApp -> "Opening ${os.appName}."
+                is OsActionIntent.SetAlarm -> "Setting alarm."
+                is OsActionIntent.SetTimer -> "Setting timer."
+                is OsActionIntent.OpenSetting -> "Opening settings."
+                is OsActionIntent.MakeCall -> "Calling ${os.target}."
+                is OsActionIntent.SendSms -> "Sending message to ${os.recipient}."
+                is OsActionIntent.OpenWhatsApp -> if (os.recipient != null) "Opening WhatsApp with ${os.recipient}." else "Opening WhatsApp."
+            }
         }
     }
 
@@ -720,7 +739,13 @@ class AurioAiAssistantEngine(
             return AssistantIntent.NavigateScreen(AppNavScreen.LISTEN_TOGETHER)
         }
 
-        // 23. Mood & Vibe Queries
+        // 23. Complete Android OS Operations (Flashlight, Apps, Alarms, Timers, Settings, Telephony/SMS/WhatsApp, System Volume)
+        val osIntent = parseOsCommand(clean)
+        if (osIntent != null) {
+            return osIntent
+        }
+
+        // 24. Mood & Vibe Queries
         val moodIntent = parseMoodQuery(clean)
         if (moodIntent != null) {
             return moodIntent
@@ -928,6 +953,187 @@ class AurioAiAssistantEngine(
                 return AssistantIntent.PlayMood(pair.first, pair.second)
             }
         }
+        return null
+    }
+
+    private fun parseOsCommand(clean: String): AssistantIntent? {
+        // 1. Flashlight / Torch
+        if (clean.contains("flashlight") || clean.contains("torch") ||
+            clean in listOf("turn on light", "turn on the light", "light on", "switch on light", "switch on the light") ||
+            clean in listOf("turn off light", "turn off the light", "light off", "switch off light", "switch off the light")
+        ) {
+            val enable = when {
+                clean.contains("off") || clean.contains("disable") || clean.contains("stop") -> false
+                clean.contains("on") || clean.contains("enable") || clean.contains("start") -> true
+                else -> null
+            }
+            return AssistantIntent.ExecuteOsAction(OsActionIntent.ToggleFlashlight(enable))
+        }
+
+        // 2. Specific System Volume (Phone / Ringtone / Alarm / Notification / Call)
+        val isSystemVol = clean.contains("phone volume") || clean.contains("system volume") ||
+                clean.contains("ringtone") || clean.contains("ring volume") || clean.contains("ringer") ||
+                clean.contains("notification volume") || clean.contains("alarm volume") || clean.contains("call volume")
+        if (isSystemVol) {
+            val stream = when {
+                clean.contains("ringtone") || clean.contains("ring volume") || clean.contains("ringer") -> OsActionIntent.VolumeStream.RING
+                clean.contains("notification") -> OsActionIntent.VolumeStream.NOTIFICATION
+                clean.contains("alarm") -> OsActionIntent.VolumeStream.ALARM
+                else -> OsActionIntent.VolumeStream.MEDIA
+            }
+            val numMatch = Regex("(\\d{1,3})\\s*(?:percent|%)?").find(clean)
+            if (numMatch != null) {
+                val p = numMatch.groupValues[1].toIntOrNull()
+                if (p != null) {
+                    return AssistantIntent.ExecuteOsAction(
+                        OsActionIntent.AdjustVolume(
+                            stream = stream,
+                            action = OsActionIntent.VolumeAction.SET_PERCENT,
+                            percent = p.coerceIn(0, 100)
+                        )
+                    )
+                }
+            }
+            if (clean.contains("max") || clean.contains("full") || clean.contains("loudest")) {
+                return AssistantIntent.ExecuteOsAction(
+                    OsActionIntent.AdjustVolume(
+                        stream = stream,
+                        action = OsActionIntent.VolumeAction.SET_PERCENT,
+                        percent = 100
+                    )
+                )
+            }
+            if (clean.contains("mute") || clean.contains("silent") || clean.contains("zero")) {
+                return AssistantIntent.ExecuteOsAction(
+                    OsActionIntent.AdjustVolume(
+                        stream = stream,
+                        action = OsActionIntent.VolumeAction.MUTE
+                    )
+                )
+            }
+            if (clean.contains("up") || clean.contains("raise") || clean.contains("increase") || clean.contains("louder")) {
+                return AssistantIntent.ExecuteOsAction(
+                    OsActionIntent.AdjustVolume(
+                        stream = stream,
+                        action = OsActionIntent.VolumeAction.UP
+                    )
+                )
+            }
+            if (clean.contains("down") || clean.contains("lower") || clean.contains("decrease") || clean.contains("quieter")) {
+                return AssistantIntent.ExecuteOsAction(
+                    OsActionIntent.AdjustVolume(
+                        stream = stream,
+                        action = OsActionIntent.VolumeAction.DOWN
+                    )
+                )
+            }
+        }
+
+        // 3. System Alarms & Timers (distinct from Aurio sleep timer)
+        val alarmRegex = Regex("(?:set\\s+(?:an\\s+)?alarm\\s+(?:for|at)?|wake\\s+me\\s+up\\s+at|alarm\\s+(?:for|at)?)\\s+(\\d{1,2})(?::(\\d{2})|\\s+(\\d{2}))?\\s*(am|pm)?", RegexOption.IGNORE_CASE)
+        val alarmMatch = alarmRegex.find(clean)
+        if (alarmMatch != null) {
+            var hour = alarmMatch.groupValues[1].toIntOrNull() ?: 7
+            val minStr = alarmMatch.groupValues[2].ifBlank { alarmMatch.groupValues[3] }
+            val minute = minStr.toIntOrNull() ?: 0
+            val amPm = alarmMatch.groupValues[4].lowercase()
+            if (amPm == "pm" && hour < 12) hour += 12
+            if (amPm == "am" && hour == 12) hour = 0
+            return AssistantIntent.ExecuteOsAction(
+                OsActionIntent.SetAlarm(
+                    hour = hour.coerceIn(0, 23),
+                    minute = minute.coerceIn(0, 59),
+                    label = "Aurio Alarm"
+                )
+            )
+        }
+
+        // System Countdown Timer
+        val timerRegex = Regex("^(?:set\\s+(?:a\\s+)?)?(?:timer|countdown)\\s+(?:for\\s+)?(\\d{1,3})\\s*(hours?|hrs?|minutes?|mins?|seconds?|secs?|s|m|h)?$", RegexOption.IGNORE_CASE)
+        val timerMatch = timerRegex.find(clean)
+        if (timerMatch != null && !clean.contains("sleep")) {
+            val amount = timerMatch.groupValues[1].toIntOrNull() ?: 5
+            val unit = timerMatch.groupValues[2].lowercase()
+            val seconds = when {
+                unit.startsWith("h") -> amount * 3600
+                unit.startsWith("s") -> amount
+                else -> amount * 60
+            }
+            return AssistantIntent.ExecuteOsAction(
+                OsActionIntent.SetTimer(
+                    durationSeconds = seconds,
+                    label = "Aurio Timer"
+                )
+            )
+        }
+
+        // 4. Device Settings Panels
+        if (clean.contains("bluetooth") || clean in listOf("open bluetooth", "bluetooth settings", "turn on bluetooth", "turn off bluetooth")) {
+            return AssistantIntent.ExecuteOsAction(OsActionIntent.OpenSetting(OsActionIntent.SystemSettingType.BLUETOOTH))
+        }
+        if (clean.contains("wifi") || clean.contains("wi fi") || clean in listOf("open wifi", "wifi settings", "internet settings", "turn on wifi", "turn off wifi")) {
+            return AssistantIntent.ExecuteOsAction(OsActionIntent.OpenSetting(OsActionIntent.SystemSettingType.WIFI))
+        }
+        if (clean in listOf("open settings", "phone settings", "system settings", "device settings", "open device settings", "settings")) {
+            return AssistantIntent.ExecuteOsAction(OsActionIntent.OpenSetting(OsActionIntent.SystemSettingType.GENERAL_SETTINGS))
+        }
+        if (clean.contains("display setting") || clean.contains("brightness setting") || clean.contains("screen setting")) {
+            return AssistantIntent.ExecuteOsAction(OsActionIntent.OpenSetting(OsActionIntent.SystemSettingType.DISPLAY_BRIGHTNESS))
+        }
+        if (clean.contains("sound setting") || clean.contains("audio setting") || clean.contains("ringtone setting")) {
+            return AssistantIntent.ExecuteOsAction(OsActionIntent.OpenSetting(OsActionIntent.SystemSettingType.SOUND_SETTINGS))
+        }
+        if (clean.contains("dnd") || clean.contains("do not disturb")) {
+            return AssistantIntent.ExecuteOsAction(OsActionIntent.OpenSetting(OsActionIntent.SystemSettingType.DO_NOT_DISTURB))
+        }
+        if (clean.contains("accessibility")) {
+            return AssistantIntent.ExecuteOsAction(OsActionIntent.OpenSetting(OsActionIntent.SystemSettingType.ACCESSIBILITY))
+        }
+
+        // 5. Calls & Telephony / SMS / WhatsApp
+        val callRegex = Regex("^(?:call|dial|phone)\\s+(.*)$", RegexOption.IGNORE_CASE)
+        val callMatch = callRegex.find(clean)
+        if (callMatch != null) {
+            val target = callMatch.groupValues[1].trim()
+            if (target.isNotBlank() && target !in listOf("music", "song", "audio", "player", "back")) {
+                return AssistantIntent.ExecuteOsAction(OsActionIntent.MakeCall(target))
+            }
+        }
+
+        val smsRegex = Regex("^(?:send\\s+(?:a\\s+)?(?:message|sms|text)(?:\\s+to)?|message|text|sms)\\s+([a-zA-Z0-9]+)(?:\\s+(.*))?$", RegexOption.IGNORE_CASE)
+        val smsMatch = smsRegex.find(clean)
+        if (smsMatch != null) {
+            val contact = smsMatch.groupValues[1].trim()
+            val msg = smsMatch.groupValues[2].trim()
+            if (contact.isNotBlank()) {
+                return AssistantIntent.ExecuteOsAction(OsActionIntent.SendSms(recipient = contact, message = msg))
+            }
+        }
+
+        if (clean.contains("whatsapp")) {
+            val waRegex = Regex("^(?:send\\s+whatsapp\\s+(?:to\\s+)?|whatsapp\\s+)?([a-zA-Z0-9]+)?(?:\\s+(.*))?$", RegexOption.IGNORE_CASE)
+            val waMatch = waRegex.find(clean)
+            val contact = waMatch?.groupValues?.getOrNull(1)?.takeIf { it != "whatsapp" }?.trim()
+            val msg = waMatch?.groupValues?.getOrNull(2)?.trim()
+            return AssistantIntent.ExecuteOsAction(OsActionIntent.OpenWhatsApp(recipient = contact, message = msg))
+        }
+
+        // 6. Launch / Open Apps (e.g., "open youtube", "launch camera", "open instagram", "open calculator")
+        val openAppRegex = Regex("^(?:open|launch|start|run|go\\s+to)\\s+([a-zA-Z0-9\\s]+)$", RegexOption.IGNORE_CASE)
+        val appMatch = openAppRegex.find(clean)
+        if (appMatch != null) {
+            val appTarget = appMatch.groupValues[1].trim()
+            val aurioScreens = listOf(
+                "player", "full player", "lyrics", "queue", "equalizer", "eq", "haptic", "haptics",
+                "sleep timer", "spotify import", "library", "liked", "liked songs", "favorites",
+                "downloads", "download", "profile", "playlists", "for you", "recently played",
+                "popular", "artists", "charts", "home", "search", "listen together"
+            )
+            if (appTarget.isNotBlank() && appTarget !in aurioScreens && !appTarget.startsWith("playlist")) {
+                return AssistantIntent.ExecuteOsAction(OsActionIntent.LaunchApp(appTarget))
+            }
+        }
+
         return null
     }
 
@@ -1399,6 +1605,14 @@ class AurioAiAssistantEngine(
                 spokenResponse = intent.responseText,
                 bannerMessage = null
             )
+
+            is AssistantIntent.ExecuteOsAction -> {
+                val osResult = osCoordinator.execute(intent.osIntent)
+                AiExecutionResult(
+                    spokenResponse = osResult.spokenFeedback,
+                    bannerMessage = osResult.bannerFeedback ?: osResult.spokenFeedback
+                )
+            }
         }
     }
 }

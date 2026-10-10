@@ -102,18 +102,6 @@ class AurioWakeWordManager private constructor(
     private var isUsingOnDeviceRecognizer = false
     private var hasFallenBackToSystemRecognizer = false
 
-    /**
-     * Offline wake-word listener. Only created when hands-free is switched on - with it off,
-     * nothing in this class touches the microphone until the user calls the assistant.
-     */
-    private var hotwordDetector: AurioHotwordDetector? = null
-
-    /** Pending re-arm of the wake-word detector; replaced whenever a new re-arm is requested. */
-    private var hotwordRearmJob: Job? = null
-
-    /** Pending switch of the detector back to relaxed mode once music has stopped. */
-    private var relaxListeningJob: Job? = null
-
     /** Non-null while an explicit (bubble-tap or compound-command) session holds the microphone. */
     private var sessionMode: AssistantMode? = null
     private var sessionTimeoutRunnable: Runnable? = null
@@ -122,13 +110,13 @@ class AurioWakeWordManager private constructor(
     private var lastCommandText: String = ""
     private var lastCommandAtMs: Long = 0L
 
-    private val _customAssistantName = MutableStateFlow(prefs.getString("custom_assistant_name", "Buddy") ?: "Buddy")
+    private val _customAssistantName = MutableStateFlow("Aurio")
     val customAssistantName: StateFlow<String> = _customAssistantName.asStateFlow()
 
-    private val _isNameTrained = MutableStateFlow(prefs.getBoolean("is_name_trained", true))
+    private val _isNameTrained = MutableStateFlow(true)
     val isNameTrained: StateFlow<Boolean> = _isNameTrained.asStateFlow()
 
-    private val _trainingState = MutableStateFlow(AssistantTrainingState())
+    private val _trainingState = MutableStateFlow(AssistantTrainingState(isTraining = false, proposedName = "Aurio"))
     val trainingState: StateFlow<AssistantTrainingState> = _trainingState.asStateFlow()
 
     private val _state = MutableStateFlow(AssistantWakeState.IDLE)
@@ -152,157 +140,30 @@ class AurioWakeWordManager private constructor(
     var onExecutionResult: ((AiExecutionResult) -> Unit)? = null
 
     init {
-        // The recognizer is created lazily, on the first activation: constructing the assistant
-        // must not bind anything to the microphone.
-        observePlaybackState()
+        // Constructing the assistant must not bind anything to the microphone.
     }
 
     fun saveCustomAssistantName(name: String) {
-        val cleanName = name.trim().replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
-        if (cleanName.isNotBlank()) {
-            prefs.edit()
-                .putString("custom_assistant_name", cleanName)
-                .putBoolean("is_name_trained", true)
-                .apply()
-            _customAssistantName.value = cleanName
-            _isNameTrained.value = true
-            hotwordDetector?.setAssistantName(cleanName)
-            Log.d(TAG, "Custom Assistant Name trained and saved: $cleanName")
-        }
+        // Name is fixed permanently to Aurio
     }
 
     fun setAppInForeground(inForeground: Boolean) {
         isAppInForeground = inForeground
         if (!inForeground) {
-            // Leaving the app closes any in-app session and hands the command recognizer's
-            // microphone back, so calls, voice notes and the camera are never disturbed.
-            // With hands-free off, nothing listens until the floating bubble is tapped; with it
-            // on, endSession() re-arms the offline wake word so "Hey [Name]" still works here.
             if (sessionMode != AssistantMode.FLOATING) {
                 endSession(releaseOverlay = true)
             }
-        } else {
-            // Back on screen: re-arm the wake word if the user opted into hands-free.
-            if (isHandsFreeEnabled && isRunning && sessionMode == null) {
-                startHotwordDetector()
-            }
         }
     }
 
-    /**
-     * Retired. Wake-word duty now belongs entirely to [AurioHotwordDetector] (openWakeWord), which
-     * is a far better fit than looping SpeechRecognizer: local, grammar-restricted, no restart
-     * storm and no exclusive claim on the speech service.
-     *
-     * This stays as a hard `false` so every legacy re-arm path in this class is inert and the two
-     * engines can never end up fighting over the microphone. SpeechRecognizer is now used only
-     * inside a session, to transcribe the actual command.
-     */
     private fun canArmHotword(): Boolean = false
 
-    /**
-     * Enables always-listening "Hey [Name]" detection while the app is in the foreground.
-     * Disabled by default - turning it on means the microphone stays open the whole time the app
-     * is on screen and music is paused.
-     */
     fun setHandsFreeHotword(enabled: Boolean) {
         isHandsFreeEnabled = enabled
         prefs.edit().putBoolean(PREF_HANDS_FREE, enabled).apply()
-        if (enabled) {
-            startHotwordDetector()
-        } else {
-            stopHotwordDetector()
-            if (sessionMode == null) {
-                releaseMicrophone()
-                _state.value = AssistantWakeState.IDLE
-            }
-        }
     }
 
     fun isHandsFreeHotwordEnabled(): Boolean = isHandsFreeEnabled
-
-    /**
-     * Arms the offline wake-word listener. This is the one path that keeps the microphone open,
-     * which is why it only runs when the user has explicitly turned hands-free on.
-     */
-    private fun startHotwordDetector(forceStrict: Boolean = false) {
-        if (!isHandsFreeEnabled || !isRunning || sessionMode != null) return
-
-        val detector = hotwordDetector ?: AurioHotwordDetector(context) {
-            // Wake word heard: run the exact same session the bubble opens.
-            triggerManualAwake(if (isAppInForeground) AssistantMode.IN_APP else AssistantMode.FLOATING)
-        }.also { hotwordDetector = it }
-
-        detector.setAssistantName(_customAssistantName.value)
-        val strict = forceStrict || playerManager.isPlaying.value || playerManager.isBuffering.value
-        detector.setStrictMode(strict)
-        if (strict) {
-            scheduleRelaxWhenQuiet()
-        }
-        detector.start()
-        _state.value = AssistantWakeState.LISTENING_FOR_HOTWORD
-    }
-
-    private fun stopHotwordDetector() {
-        hotwordDetector?.stop()
-        if (_state.value == AssistantWakeState.LISTENING_FOR_HOTWORD) {
-            _state.value = AssistantWakeState.IDLE
-        }
-    }
-
-    private fun observePlaybackState() {
-        scope.launch {
-            playerManager.isPlaying.collect { isPlaying ->
-                if (isPlaying) {
-                    // Music is coming out of the speaker. Keep listening, but strictly: the echo
-                    // canceller removes the song from the mic, and strict mode demands a higher
-                    // wake-word score, so a song is far less likely to wake the assistant.
-                    relaxListeningJob?.cancel()
-                    hotwordDetector?.setStrictMode(true)
-                } else {
-                    // Paused, stopped or between tracks: stay strict until things are quiet
-                    scheduleRelaxWhenQuiet()
-                }
-                if (sessionMode == null && isHandsFreeEnabled && isRunning && hotwordDetector?.isActive != true) {
-                    scheduleHotwordRearm(PLAYBACK_CHANGE_REARM_DELAY_MS)
-                }
-            }
-        }
-    }
-
-    /**
-     * Re-arms the wake word after [delayMs]. Runs on a coroutine rather than [mainHandler], because
-     * releasing the microphone clears every pending callback on that handler.
-     *
-     * @param startStrict begin in strict mode even though nothing plays yet - used after a play
-     * command, when the song is still being searched for and would otherwise start under the
-     * sensitive relaxed mode.
-     */
-    private fun scheduleHotwordRearm(delayMs: Long, startStrict: Boolean = false) {
-        hotwordRearmJob?.cancel()
-        if (!isHandsFreeEnabled || !isRunning) return
-        hotwordRearmJob = scope.launch {
-            delay(delayMs)
-            if (sessionMode == null) {
-                startHotwordDetector(startStrict)
-            }
-        }
-    }
-
-    /**
-     * Returns the detector to relaxed mode once no song is playing or loading, after a grace period
-     * that covers a song search, a track change or the tail of a song that just stopped.
-     */
-    private fun scheduleRelaxWhenQuiet() {
-        relaxListeningJob?.cancel()
-        relaxListeningJob = scope.launch {
-            delay(RELAX_LISTENING_DELAY_MS)
-            while (playerManager.isPlaying.value || playerManager.isBuffering.value) {
-                delay(500)
-            }
-            hotwordDetector?.setStrictMode(false)
-        }
-    }
 
     /**
      * Builds the command recognizer.
@@ -440,10 +301,7 @@ class AurioWakeWordManager private constructor(
                 return
             }
 
-            // Hotword mode: restart seamlessly, but only under the mode 1 microphone policy.
-            if (canArmHotword() && _state.value != AssistantWakeState.SPEAKING) {
-                scheduleRestart(if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 800 else 250)
-            }
+            _state.value = AssistantWakeState.IDLE
         }
 
         override fun onResults(results: Bundle?) {
@@ -452,10 +310,8 @@ class AurioWakeWordManager private constructor(
 
             if (!matches.isNullOrEmpty()) {
                 handleRecognizedSpeechCandidates(matches)
-            } else if (sessionMode != null) {
+            } else {
                 endSession(releaseOverlay = true)
-            } else if (canArmHotword() && _state.value != AssistantWakeState.SPEAKING) {
-                scheduleRestart(250)
             }
         }
 
@@ -684,8 +540,8 @@ class AurioWakeWordManager private constructor(
                 } else {
                     triggerWakeUpGreeting(AssistantMode.IN_APP)
                 }
-            } else if (canArmHotword()) {
-                scheduleRestart(200)
+            } else {
+                _state.value = AssistantWakeState.IDLE
             }
         } else if (_state.value == AssistantWakeState.AWAKE_LISTENING || _state.value == AssistantWakeState.PROCESSING) {
             // Prefer candidates that map to a direct command over the song-search fallback
@@ -728,8 +584,6 @@ class AurioWakeWordManager private constructor(
      */
     private fun beginSession(mode: AssistantMode, pauseMusic: Boolean, duckMusic: Boolean = true) {
         cancelSessionTimeout()
-        // The wake-word detector must let go of the mic before the command recognizer asks for it
-        hotwordDetector?.stop()
         stopListeningInternal()
         sessionMode = mode
         val isMusicActive = playerManager.exoPlayer.isPlaying ||
@@ -754,14 +608,10 @@ class AurioWakeWordManager private constructor(
      */
     private fun endSession(
         releaseOverlay: Boolean,
-        resumePlayback: Boolean = true,
-        rearmDelayMs: Long = SESSION_END_REARM_DELAY_MS,
-        rearmStrict: Boolean = false
+        resumePlayback: Boolean = true
     ) {
         cancelSessionTimeout()
         sessionMode = null
-        // The command is done: the microphone goes off here and stays off until the user calls
-        // the assistant again (in-app bubble, or the floating bubble outside the app).
         releaseMicrophone()
         if (releaseOverlay) {
             _isOverlayVisible.value = false
@@ -777,11 +627,7 @@ class AurioWakeWordManager private constructor(
             }
         }
         wasPlayingBeforeAwake = false
-
         _state.value = AssistantWakeState.IDLE
-        // Back to waiting for "Hey [Name]" - but never in the seconds while a requested song is
-        // still being searched for and loaded.
-        scheduleHotwordRearm(rearmDelayMs, rearmStrict)
     }
 
     /** Closes a session that the user opened but never spoke into, so the mic is never left hot. */
@@ -945,24 +791,19 @@ class AurioWakeWordManager private constructor(
                 delay(POST_COMMAND_DISMISS_MS)
                 endSession(
                     releaseOverlay = true,
-                    resumePlayback = !isPauseOrStopIntent && !isPlaybackIntent,
-                    // The song search is still running when the confirmation finishes speaking
-                    rearmDelayMs = if (isPlaybackIntent) PLAYBACK_COMMAND_REARM_DELAY_MS else SESSION_END_REARM_DELAY_MS,
-                    rearmStrict = isPlaybackIntent
+                    resumePlayback = !isPauseOrStopIntent && !isPlaybackIntent
                 )
             }
         }
     }
 
     /**
-     * Arms the assistant so it can be called. This does NOT take the microphone: with hands-free
-     * hotword detection off (the default) the mic stays closed until the user taps the bubble.
+     * Arms the assistant so it can be called. This does NOT take the microphone:
+     * the mic stays closed until the user taps the Siri wave orb.
      */
     fun startContinuousListening() {
         isRunning = true
-        if (isHandsFreeEnabled) {
-            startHotwordDetector()
-        } else if (sessionMode == null) {
+        if (sessionMode == null) {
             _state.value = AssistantWakeState.IDLE
         }
     }
@@ -983,9 +824,7 @@ class AurioWakeWordManager private constructor(
                     putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 400L)
                     putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 400L)
                     putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 250L)
-                    // Android 13+: prime the recognizer with what the user is likely to say, so song
-                    // titles and command words come back spelled right ("singari", not "singare").
-                    // Engines that don't support biasing simply ignore it.
+                    // Android 13+: prime the recognizer with what the user is likely to say
                     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
                         putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, buildBiasingStrings())
                     }
@@ -993,20 +832,11 @@ class AurioWakeWordManager private constructor(
 
                 speechRecognizer?.startListening(intent)
 
-                // Watchdog: every time the microphone opens inside a session, make sure a timeout is
-                // running. Some paths used to listen with none - the naming flow retried on every
-                // error forever, keeping the mic indicator on for as long as that screen stayed up.
-                // Only armed when missing, so error retries cannot keep pushing the deadline back.
                 if (sessionMode != null && sessionTimeoutRunnable == null) {
-                    armSessionTimeout(
-                        if (_trainingState.value.isTraining) TRAINING_TIMEOUT_MS else SESSION_TIMEOUT_MS
-                    )
+                    armSessionTimeout(SESSION_TIMEOUT_MS)
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Error starting internal listening: ${e.message}")
-                if (canArmHotword()) {
-                    scheduleRestart(1000)
-                }
             }
         }
     }
@@ -1024,19 +854,10 @@ class AurioWakeWordManager private constructor(
 
     /**
      * Hands the microphone back to the system for good.
-     *
-     * cancel() alone leaves the recognizer bound, and on many devices the OS microphone indicator
-     * stays lit; destroying it is what actually frees the mic for phone calls, voice notes and the
-     * camera. The recognizer is rebuilt lazily on the next activation, while the greeting plays,
-     * so this costs nothing the user can feel.
      */
     private fun releaseMicrophone() {
         mainHandler.removeCallbacksAndMessages(null)
         sessionTimeoutRunnable = null
-        // cancel() ends the recognition session on the service side so the speech service lets
-        // go of the audio it was holding; destroy() then unbinds and frees the mic. Skipping
-        // cancel() can leave the service holding audio focus and keep music paused. On an idle
-        // recognizer the framework may log "not connected to the recognition service" - harmless.
         try {
             speechRecognizer?.cancel()
         } catch (_: Exception) {
@@ -1050,25 +871,8 @@ class AurioWakeWordManager private constructor(
         Log.d(TAG, "Microphone released: nothing is listening until the assistant is called again.")
     }
 
-    private fun scheduleRestart(delayMs: Long) {
-        if (isRestarting || !canArmHotword() || _state.value == AssistantWakeState.SPEAKING) return
-        isRestarting = true
-        mainHandler.postDelayed({
-            if (canArmHotword() && _state.value != AssistantWakeState.SPEAKING) {
-                try {
-                    speechRecognizer?.cancel()
-                    startListeningInternal()
-                } catch (e: Exception) {
-                    Log.e(TAG, "Error during restart: ${e.message}")
-                }
-            }
-            isRestarting = false
-        }, delayMs)
-    }
-
     fun dismissOverlay() {
         textToSpeech.stop()
-        _trainingState.value = AssistantTrainingState()
         endSession(releaseOverlay = true)
     }
 
@@ -1076,7 +880,6 @@ class AurioWakeWordManager private constructor(
         isRunning = false
         cancelSessionTimeout()
         sessionMode = null
-        stopHotwordDetector()
         releaseMicrophone()
         _state.value = AssistantWakeState.IDLE
         _isOverlayVisible.value = false
@@ -1084,8 +887,6 @@ class AurioWakeWordManager private constructor(
 
     fun destroy() {
         stopContinuousListening()
-        hotwordDetector?.shutdown()
-        hotwordDetector = null
         textToSpeech.stop()
     }
 
