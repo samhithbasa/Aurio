@@ -73,7 +73,6 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
-import com.samhith.aurio.data.ai.AurioWakeWordManager
 import com.samhith.aurio.data.auth.AuthRepository
 import com.samhith.aurio.data.auth.UserAccount
 import com.samhith.aurio.data.download.DownloadManager
@@ -118,9 +117,6 @@ fun ProfileScreen(
     val libraryRepository = remember { LibraryRepository.getInstance() }
     val downloadManager = remember { DownloadManager.getInstance() }
     val playerManager = remember { AudioPlayerManager.getInstance(context) }
-    val wakeWordManager = remember { AurioWakeWordManager.getInstance(context) }
-    val assistantName by wakeWordManager.customAssistantName.collectAsState()
-    var isHandsFreeEnabled by remember { mutableStateOf(wakeWordManager.isHandsFreeHotwordEnabled()) }
 
     // Live Data & Player States
     val likedSongs by libraryRepository.likedSongs.collectAsState()
@@ -447,22 +443,6 @@ fun ProfileScreen(
                         onClick = { showAppSettingsDialog = true }
                     )
 
-                    MenuDivider()
-
-                    ProfileToggleRow(
-                        icon = Icons.Default.Mic,
-                        title = "Hands-free \"Hey $assistantName\"",
-                        subtitle = if (isHandsFreeEnabled) {
-                            "On - keeps the microphone open to hear the wake word"
-                        } else {
-                            "Off - tap the assistant bubble to talk"
-                        },
-                        checked = isHandsFreeEnabled,
-                        onCheckedChange = { enabled ->
-                            isHandsFreeEnabled = enabled
-                            wakeWordManager.setHandsFreeHotword(enabled)
-                        }
-                    )
                 }
             }
 

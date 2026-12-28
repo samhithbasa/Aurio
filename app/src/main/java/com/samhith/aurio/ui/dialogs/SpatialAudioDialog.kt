@@ -127,6 +127,23 @@ fun SpatialAudioDialog(
 
             Spacer(modifier = Modifier.height(18.dp))
 
+            // 3D Celestial Sound Dome Stage
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(175.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                com.samhith.aurio.ui.components.Spatial3DSoundDome(
+                    spatialAudioManager = spatialAudioManager,
+                    mode = mode,
+                    modifier = Modifier.size(170.dp),
+                    isInteractive = true
+                )
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
             SpatialModeSelector(
                 selected = mode,
                 onSelect = { spatialAudioManager.setMode(it) },

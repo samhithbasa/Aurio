@@ -43,6 +43,36 @@ class AppSettingsManager private constructor(private val context: Context) {
     )
     val isBeatHapticsEnabled: StateFlow<Boolean> = _isBeatHapticsEnabled.asStateFlow()
 
+    private val _isHeyMeloEnabled = MutableStateFlow(
+        prefs.getBoolean("hey_melo_enabled", false)
+    )
+    val isHeyMeloEnabled: StateFlow<Boolean> = _isHeyMeloEnabled.asStateFlow()
+
+    private val _hasCompletedVoiceEnrollment = MutableStateFlow(
+        prefs.getBoolean("has_completed_voice_enrollment", false)
+    )
+    val hasCompletedVoiceEnrollment: StateFlow<Boolean> = _hasCompletedVoiceEnrollment.asStateFlow()
+
+    private val _wakeWordThreshold = MutableStateFlow(
+        prefs.getFloat("wake_word_threshold", 0.55f).coerceIn(0.40f, 0.90f)
+    )
+    val wakeWordThreshold: StateFlow<Float> = _wakeWordThreshold.asStateFlow()
+
+    private val _assistantVoicePersona = MutableStateFlow(
+        prefs.getString("assistant_voice_persona", "Aria") ?: "Aria"
+    )
+    val assistantVoicePersona: StateFlow<String> = _assistantVoicePersona.asStateFlow()
+
+    fun setVoiceEnrollmentCompleted(completed: Boolean) {
+        prefs.edit().putBoolean("has_completed_voice_enrollment", completed).apply()
+        _hasCompletedVoiceEnrollment.value = completed
+    }
+
+    fun setAssistantVoicePersona(persona: String) {
+        prefs.edit().putString("assistant_voice_persona", persona).apply()
+        _assistantVoicePersona.value = persona
+    }
+
     fun setStreamingQuality(quality: String) {
         prefs.edit().putString("streaming_quality", quality).apply()
         _streamingQuality.value = quality
@@ -72,6 +102,29 @@ class AppSettingsManager private constructor(private val context: Context) {
         prefs.edit().putBoolean("beat_haptics_enabled", enabled).apply()
         _isBeatHapticsEnabled.value = enabled
         MusicHapticsManager.getInstance(context).setEnabled(enabled)
+    }
+
+    fun setHeyMeloEnabled(enabled: Boolean) {
+        if (_isHeyMeloEnabled.value == enabled) return
+        prefs.edit().putBoolean("hey_melo_enabled", enabled).apply()
+        _isHeyMeloEnabled.value = enabled
+        if (enabled) {
+            com.samhith.aurio.data.voice.VoiceAssistantManager.getInstance(context).startListening()
+        } else {
+            com.samhith.aurio.data.voice.VoiceAssistantManager.getInstance(context).stopListening()
+        }
+    }
+
+    fun updateHeyMeloStateSilently(enabled: Boolean) {
+        if (_isHeyMeloEnabled.value == enabled) return
+        prefs.edit().putBoolean("hey_melo_enabled", enabled).apply()
+        _isHeyMeloEnabled.value = enabled
+    }
+
+    fun setWakeWordThreshold(threshold: Float) {
+        val clamped = threshold.coerceIn(0.20f, 0.95f)
+        prefs.edit().putFloat("wake_word_threshold", clamped).apply()
+        _wakeWordThreshold.value = clamped
     }
 
     fun getCacheSizeBytes(): Long {

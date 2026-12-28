@@ -38,6 +38,8 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Lyrics
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -79,12 +81,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
-import com.samhith.aurio.data.ai.AssistantUiAction
+import coil3.request.crossfade
 import com.samhith.aurio.data.download.DownloadManager
 import com.samhith.aurio.data.download.DownloadStatus
 import com.samhith.aurio.data.music.SongItem
 import com.samhith.aurio.data.player.AudioPlayerManager
 import com.samhith.aurio.data.player.RepeatMode
+import com.samhith.aurio.data.settings.AppSettingsManager
 import com.samhith.aurio.ui.auth.aurioGlow
 import androidx.compose.material.icons.filled.Vibration
 import com.samhith.aurio.ui.dialogs.EqualizerDialog
@@ -102,12 +105,23 @@ import com.samhith.aurio.ui.theme.ClaySurface
 import com.samhith.aurio.ui.theme.ClayInset
 import com.samhith.aurio.ui.theme.ClaySecondaryLabel
 import com.samhith.aurio.ui.theme.ClayPrimaryGradient
+import com.samhith.aurio.ui.theme.ClayLilac
+import com.samhith.aurio.ui.theme.appleGlassCard
+import com.samhith.aurio.ui.theme.appleGlassCircle
+import com.samhith.aurio.ui.theme.appleGlassPill
+import com.samhith.aurio.ui.theme.AppleGlassCardGradient
+import com.samhith.aurio.ui.theme.AppleGlassPillGradient
 import com.samhith.aurio.data.player.SpatialMode
 import com.samhith.aurio.ui.dialogs.SpatialAudioDialog
 import com.samhith.aurio.ui.components.HighQualityArtwork
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -118,6 +132,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import kotlinx.coroutines.launch
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.math.roundToInt
 
 /**
@@ -131,10 +147,7 @@ import kotlin.math.roundToInt
 fun FullPlayerScreen(
     playerManager: AudioPlayerManager,
     onCollapse: () -> Unit,
-    modifier: Modifier = Modifier,
-    /** Panel the AI assistant asked to open by voice; cleared through [onAssistantPanelHandled]. */
-    assistantPanel: AssistantUiAction? = null,
-    onAssistantPanelHandled: () -> Unit = {}
+    modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onCollapse)
     val context = LocalContext.current
@@ -154,6 +167,7 @@ fun FullPlayerScreen(
     val isUnlimitedQueue by playerManager.isUnlimitedQueueEnabled.collectAsState()
 
     val downloadManager = remember { DownloadManager.getInstance() }
+    val settingsManager = remember { AppSettingsManager.getInstance(context) }
     val downloadStates by downloadManager.downloadStates.collectAsState()
     val downloadedSongs by downloadManager.downloadedSongs.collectAsState()
 
@@ -180,20 +194,6 @@ fun FullPlayerScreen(
     var showSongOptionsDialog by remember { mutableStateOf(false) }
     var songForPlaylistSheet by remember { mutableStateOf<SongItem?>(null) }
 
-    // Voice commands ("show lyrics", "open the queue", "equalizer") open the matching panel here.
-    LaunchedEffect(assistantPanel) {
-        when (assistantPanel) {
-            AssistantUiAction.OPEN_LYRICS -> showLyricsSheet = true
-            AssistantUiAction.OPEN_QUEUE -> showQueueSheet = true
-            AssistantUiAction.OPEN_SLEEP_TIMER -> showSleepDialog = true
-            AssistantUiAction.OPEN_EQUALIZER -> showEqualizerDialog = true
-            AssistantUiAction.OPEN_HAPTICS -> showHapticsDialog = true
-            else -> Unit
-        }
-        if (assistantPanel != null) {
-            onAssistantPanelHandled()
-        }
-    }
 
     // Scrubber drag state
     var isDraggingSlider by remember { mutableStateOf(false) }
@@ -226,26 +226,87 @@ fun FullPlayerScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        ClaySurface,
-                        ClaySurface,
-                        ClayBackground
-                    )
-                )
-            )
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = { /* Intercept all touches on empty spaces to prevent background clicks */ }
             )
-            .statusBarsPadding()
     ) {
+        // --- APPLE MUSIC DYNAMIC LIVING BACKDROP ---
+        // 1. Oversized dynamic blurred artwork
+        if (currentSong != null && currentSong!!.thumbnailUrl.isNotBlank()) {
+            AsyncImage(
+                model = ImageRequest.Builder(context)
+                    .data(currentSong!!.thumbnailUrl)
+                    .crossfade(true)
+                    .build(),
+                contentDescription = null,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .scale(1.4f)
+                    .blur(72.dp),
+                contentScale = ContentScale.Crop
+            )
+        }
+
+        // 2. Animated chromatic glass blooms mesh
+        val infiniteMesh = rememberInfiniteTransition(label = "player_ambient_mesh")
+        val meshAngle by infiniteMesh.animateFloat(
+            initialValue = 0f, targetValue = 360f,
+            animationSpec = infiniteRepeatable(tween(26000, easing = LinearEasing), AnimRepeatMode.Restart),
+            label = "mesh_angle"
+        )
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val rad = Math.toRadians(meshAngle.toDouble())
+            val c1 = Offset(
+                (size.width * 0.30f + cos(rad) * size.width * 0.22f).toFloat(),
+                (size.height * 0.28f + sin(rad) * size.height * 0.16f).toFloat()
+            )
+            val c2 = Offset(
+                (size.width * 0.70f - cos(rad * 0.85) * size.width * 0.24f).toFloat(),
+                (size.height * 0.68f - sin(rad * 0.85) * size.height * 0.18f).toFloat()
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(ClayPrimary.copy(alpha = 0.40f), Color.Transparent),
+                    center = c1,
+                    radius = size.width * 0.80f
+                ),
+                radius = size.width * 0.80f,
+                center = c1
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(ClayLilac.copy(alpha = 0.35f), Color.Transparent),
+                    center = c2,
+                    radius = size.width * 0.85f
+                ),
+                radius = size.width * 0.85f,
+                center = c2
+            )
+        }
+
+        // 3. Apple Frosted Glass Scrim with subtle specular shimmer
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color(0x85FFFFFF),
+                            Color(0x55F8F7FD),
+                            Color(0x90ECEAF6)
+                        )
+                    )
+                )
+        )
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 24.dp, vertical = 12.dp),
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
@@ -256,15 +317,22 @@ fun FullPlayerScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Collapse Button (Down Chevron)
-                IconButton(
-                    onClick = onCollapse,
-                    modifier = Modifier.size(40.dp)
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .appleGlassCircle(elevation = 2.dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onCollapse
+                        ),
+                    contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.KeyboardArrowDown,
                         contentDescription = "Collapse Player",
                         tint = ClayLabel,
-                        modifier = Modifier.size(30.dp)
+                        modifier = Modifier.size(28.dp)
                     )
                 }
 
@@ -289,31 +357,38 @@ fun FullPlayerScreen(
                 }
 
                 // Share Button
-                IconButton(
-                    onClick = {
-                        currentSong?.let { song ->
-                            val sendIntent = Intent().apply {
-                                action = Intent.ACTION_SEND
-                                putExtra(Intent.EXTRA_TEXT, "Listening to ${song.title} by ${song.artist} on Aurio Music \uD83C\uDFB5")
-                                type = "text/plain"
-                            }
-                            context.startActivity(Intent.createChooser(sendIntent, "Share Song"))
-                        }
-                    },
-                    modifier = Modifier.size(40.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Share,
-                        contentDescription = "Share",
-                        tint = ClayLabel,
-                        modifier = Modifier.size(22.dp)
-                    )
+                Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .appleGlassCircle(elevation = 2.dp)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = {
+                                    currentSong?.let { song ->
+                                        val sendIntent = Intent().apply {
+                                            action = Intent.ACTION_SEND
+                                            putExtra(Intent.EXTRA_TEXT, "Listening to ${song.title} by ${song.artist} on Aurio Music \uD83C\uDFB5")
+                                            type = "text/plain"
+                                        }
+                                        context.startActivity(Intent.createChooser(sendIntent, "Share Song"))
+                                    }
+                                }
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Share,
+                            contentDescription = "Share",
+                            tint = ClayLabel,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
-            }
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // 2. Large Album Artwork - swipe it left/right to change track, like the mini player
+            // 2. 3D Holographic Album Artwork with Parallax Tilt, Vinyl Extrusion & Specular Sheen
             val artSwipeOffset = remember { Animatable(0f) }
             val artSwipeScope = rememberCoroutineScope()
             val artSwipeThreshold = with(LocalDensity.current) { 80.dp.toPx() }
@@ -322,7 +397,6 @@ fun FullPlayerScreen(
                 modifier = Modifier
                     .fillMaxWidth(0.92f)
                     .aspectRatio(1f)
-                    .offset { IntOffset(artSwipeOffset.value.roundToInt(), 0) }
                     .pointerInput(Unit) {
                         detectHorizontalDragGestures(
                             onDragEnd = {
@@ -355,31 +429,16 @@ fun FullPlayerScreen(
                                 artSwipeScope.launch { artSwipeOffset.snapTo(artSwipeOffset.value + dragAmount) }
                             }
                         )
-                    }
-                    .aurioGlow(
-                        color = ClayPrimary,
-                        alpha = glowIntensity,
-                        blurRadius = 36.dp
-                    )
-                    .clip(RoundedCornerShape(26.dp))
-                    .background(ClaySurface)
-                    .border(1.2.dp, ClayInset, RoundedCornerShape(26.dp)),
+                    },
                 contentAlignment = Alignment.Center
             ) {
-                if (currentSong != null && currentSong!!.thumbnailUrl.isNotBlank()) {
-                    HighQualityArtwork(
-                        url = currentSong!!.thumbnailUrl,
-                        contentDescription = currentSong?.title,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Default.MusicNote,
-                        contentDescription = null,
-                        tint = ClayPrimary,
-                        modifier = Modifier.size(90.dp)
-                    )
-                }
+                com.samhith.aurio.ui.components.Holographic3DArtworkCard(
+                    artworkUrl = currentSong?.thumbnailUrl,
+                    title = currentSong?.title,
+                    isPlaying = isPlaying,
+                    swipeOffset = artSwipeOffset.value,
+                    modifier = Modifier.fillMaxSize()
+                )
             }
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -500,24 +559,25 @@ fun FullPlayerScreen(
                     )
                 }
 
-                // Large Play/Pause Button
+                // Large Liquid Glass Play/Pause Button
                 Box(
                     modifier = Modifier
-                        .size(72.dp)
+                        .size(74.dp)
                         .shadow(
-                            elevation = 6.dp,
+                            elevation = 10.dp,
                             shape = CircleShape,
-                            spotColor = Color(0x30000000),
-                            ambientColor = Color(0x14000000)
+                            spotColor = ClayPrimary.copy(alpha = 0.50f),
+                            ambientColor = Color(0x18000000)
                         )
                         .clip(CircleShape)
                         .background(ClayPrimaryGradient)
                         .border(
-                            width = 1.2.dp,
+                            width = 1.4.dp,
                             brush = Brush.verticalGradient(
                                 listOf(
-                                    Color.White.copy(alpha = 0.9f),
-                                    Color(0xFF8E8E93).copy(alpha = 0.5f)
+                                    Color.White.copy(alpha = 0.95f),
+                                    Color.White.copy(alpha = 0.35f),
+                                    Color(0x30000000)
                                 )
                             ),
                             shape = CircleShape
@@ -534,12 +594,13 @@ fun FullPlayerScreen(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
                             .fillMaxWidth()
-                            .height(36.dp)
+                            .height(37.dp)
                             .clip(CircleShape)
                             .background(
                                 Brush.verticalGradient(
                                     listOf(
-                                        Color.White.copy(alpha = 0.45f),
+                                        Color.White.copy(alpha = 0.50f),
+                                        Color.White.copy(alpha = 0.12f),
                                         Color.Transparent
                                     )
                                 )
@@ -548,7 +609,7 @@ fun FullPlayerScreen(
 
                     if (isBuffering) {
                         CircularProgressIndicator(
-                            color = ClayLabel,
+                            color = Color.White,
                             strokeWidth = 3.dp,
                             modifier = Modifier.size(32.dp)
                         )
@@ -556,7 +617,7 @@ fun FullPlayerScreen(
                         Icon(
                             imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                             contentDescription = if (isPlaying) "Pause" else "Play",
-                            tint = ClayLabel,
+                            tint = Color.White,
                             modifier = Modifier.size(38.dp)
                         )
                     }
@@ -589,33 +650,43 @@ fun FullPlayerScreen(
                 }
             }
 
-            // 6. Lyrics Clickable Panel in Between Controls and Bottom Row
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
+            // 6. Lyrics Clickable Pill
+            Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(16.dp))
+                    .appleGlassPill(elevation = 2.dp)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                         onClick = { showLyricsSheet = true }
                     )
-                    .padding(horizontal = 24.dp, vertical = 0.dp)
+                    .padding(horizontal = 20.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = "Lyrics",
-                    color = ClayLabel,
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    fontFamily = FontFamily.SansSerif,
-                    letterSpacing = 0.6.sp
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Icon(
-                    imageVector = Icons.Default.KeyboardArrowUp,
-                    contentDescription = "Show Lyrics",
-                    tint = ClayPrimary,
-                    modifier = Modifier.size(20.dp)
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Lyrics,
+                        contentDescription = null,
+                        tint = ClayPrimary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "Lyrics",
+                        color = ClayLabel,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = FontFamily.SansSerif,
+                        letterSpacing = 0.4.sp
+                    )
+                    Icon(
+                        imageVector = Icons.Default.KeyboardArrowUp,
+                        contentDescription = "Show Lyrics",
+                        tint = ClaySecondaryLabel,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
             }
 
 
@@ -627,13 +698,16 @@ fun FullPlayerScreen(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // 8. Sleek Dark Rounded Bottom Tool Container (Queue, Sleep, EQ, Save, Radio)
+            // 8. Apple Frosted Glass Bottom Tool Container (Queue, Sleep, EQ, Haptics, Save, Auto)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(ClaySurface.copy(alpha = 0.9f))
-                    .border(1.dp, ClayInset, RoundedCornerShape(22.dp))
+                    .appleGlassCard(
+                        cornerRadius = 24.dp,
+                        elevation = 8.dp,
+                        gradient = AppleGlassCardGradient,
+                        strokeWidth = 1.dp
+                    )
                     .padding(horizontal = 8.dp, vertical = 6.dp)
             ) {
                 Row(
@@ -812,8 +886,7 @@ fun FullPlayerScreen(
  * Download action with a real progress ring.
  *
  * While a song downloads the ring fills with the actual percentage, and falls back to a spinning
- * ring when the server does not report a file size. It reads the same download state whether the
- * download was started by tapping here or by asking the assistant to "download this song".
+ * ring when the server does not report a file size.
  */
 @Composable
 private fun DownloadToolButton(

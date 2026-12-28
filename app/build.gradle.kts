@@ -35,6 +35,18 @@ android {
         buildConfigField("String", "SENDER_EMAIL", "\"${getSecret("SENDER_EMAIL")}\"")
         buildConfigField("String", "SUPABASE_URL", "\"${getSecret("SUPABASE_URL")}\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"${getSecret("SUPABASE_ANON_KEY")}\"")
+
+        externalNativeBuild {
+            cmake {
+                cppFlags("-std=c++17", "-O3")
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+        }
     }
 
     buildTypes {
@@ -58,6 +70,9 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+    androidResources {
+        noCompress += listOf("tflite")
     }
     testOptions {
         unitTests.isReturnDefaultValues = true
@@ -85,9 +100,10 @@ dependencies {
     implementation(libs.androidx.media3.common)
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
-    // On-device wake-word / offline speech recognition (Apache-2.0, no account or key)
-    // openWakeWord runs three small TFLite models for wake-word detection.
+
+    // Voice & Wake Word ("Hey Melo") - Ultra-lightweight custom TFLite
     implementation(libs.tensorflow.lite)
+    implementation(libs.tensorflow.lite.support)
 
     testImplementation(libs.junit)
     testImplementation("org.json:json:20240303")

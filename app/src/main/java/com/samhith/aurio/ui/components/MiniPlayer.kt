@@ -62,6 +62,10 @@ import com.samhith.aurio.ui.theme.ClayInset
 import com.samhith.aurio.ui.theme.ClaySurface
 import com.samhith.aurio.ui.theme.ClayCardGradient
 import com.samhith.aurio.ui.theme.clayCard
+import com.samhith.aurio.ui.theme.appleGlassCard
+import com.samhith.aurio.ui.theme.appleGlassCircle
+import com.samhith.aurio.ui.theme.AppleGlassCardGradient
+import com.samhith.aurio.ui.theme.AppleGlassPillGradient
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -158,10 +162,12 @@ fun MiniPlayer(
             }
             .padding(horizontal = 16.dp)
             .height(64.dp)
-            .clayCard(
+            .appleGlassCard(
                 cornerRadius = 32.dp,
-                elevation = 9.dp,
-                gradient = ClayCardGradient
+                elevation = 12.dp,
+                gradient = AppleGlassCardGradient,
+                strokeWidth = 1.1.dp,
+                glowColor = if (isPlaying) ClayPrimary.copy(alpha = glowAlpha) else Color.Transparent
             )
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -280,10 +286,17 @@ fun MiniPlayer(
                     modifier = Modifier.padding(end = 4.dp)
                 )
 
-                // Play / Pause / Buffering Button
-                IconButton(
-                    onClick = onPlayPauseClick,
-                    modifier = Modifier.size(38.dp)
+                // Play / Pause / Buffering Button in a tactile glass disc
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .appleGlassCircle(elevation = 2.dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onPlayPauseClick
+                        ),
+                    contentAlignment = Alignment.Center
                 ) {
                     if (isBuffering) {
                         CircularProgressIndicator(
@@ -296,7 +309,7 @@ fun MiniPlayer(
                             imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                             contentDescription = if (isPlaying) "Pause" else "Play",
                             tint = ClayLabel,
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }

@@ -108,7 +108,50 @@ class MusicRepository private constructor(
         if (prefs == null) {
             prefs = context.applicationContext.getSharedPreferences("aurio_music_prefs", Context.MODE_PRIVATE)
             loadSavedRecentlyPlayed()
+            loadStreamCache()
+            client.prewarmConnection()
         }
+    }
+
+    private fun loadStreamCache() {
+        val raw = prefs?.getString("cached_stream_urls_json", null) ?: return
+        try {
+            val json = JSONObject(raw)
+            val now = System.currentTimeMillis()
+            val keys = json.keys()
+            var expiredCount = 0
+            while (keys.hasNext()) {
+                val id = keys.next()
+                val entry = json.optJSONObject(id) ?: continue
+                val url = entry.optString("url", "")
+                val timestamp = entry.optLong("timestamp", 0L)
+                if (url.isNotBlank() && (now - timestamp) < 5 * 3600 * 1000) {
+                    streamCache[id] = Pair(url, timestamp)
+                } else {
+                    expiredCount++
+                }
+            }
+            Log.d(TAG, "Restored ${streamCache.size} persistent audio stream URLs from disk cache")
+        } catch (e: Exception) {
+            Log.w(TAG, "Error restoring persistent stream cache: ${e.message}")
+        }
+    }
+
+    private fun saveStreamCache() {
+        try {
+            val json = JSONObject()
+            val now = System.currentTimeMillis()
+            for ((id, pair) in streamCache) {
+                if ((now - pair.second) < 5 * 3600 * 1000) {
+                    val entry = JSONObject().apply {
+                        put("url", pair.first)
+                        put("timestamp", pair.second)
+                    }
+                    json.put(id, entry)
+                }
+            }
+            prefs?.edit()?.putString("cached_stream_urls_json", json.toString())?.apply()
+        } catch (_: Exception) {}
     }
 
     private fun loadSavedRecentlyPlayed() {
@@ -678,6 +721,7 @@ class MusicRepository private constructor(
             val decrypted = client.decryptMediaUrl(song.encryptedMediaUrl)
             if (!decrypted.isNullOrBlank()) {
                 streamCache[song.id] = Pair(decrypted, System.currentTimeMillis())
+                saveStreamCache()
                 return@withContext song.copy(streamUrl = decrypted)
             }
         }
@@ -693,6 +737,7 @@ class MusicRepository private constructor(
         if (!resolvedUrl.isNullOrBlank()) {
             Log.d(TAG, "Cached resolved stream for '${song.title}': $resolvedUrl")
             streamCache[song.id] = Pair(resolvedUrl, now)
+            saveStreamCache()
             song.copy(streamUrl = resolvedUrl)
         } else {
             Log.w(TAG, "Failed to resolve stream URL for '${song.title}'")

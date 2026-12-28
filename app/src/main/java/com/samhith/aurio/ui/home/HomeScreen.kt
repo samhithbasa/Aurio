@@ -51,10 +51,12 @@ import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lyrics
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
+import com.samhith.aurio.data.settings.AppSettingsManager
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Reorder
@@ -171,6 +173,8 @@ fun HomeScreen(
     val progress = remember(playbackPositionMs, durationMs) {
         if (durationMs > 0) playbackPositionMs.toFloat() / durationMs.toFloat() else 0f
     }
+
+    val settingsManager = remember { AppSettingsManager.getInstance(context) }
 
     // Dynamic Track Shelves State
     var popularTracks by remember { mutableStateOf<List<SongItem>>(emptyList()) }
@@ -784,6 +788,8 @@ private fun HomeScreenHeader(
 private fun HomeScreenSearchBar(
     searchQuery: String,
     onQueryChange: (String) -> Unit,
+    isVoiceActive: Boolean = false,
+    onMicClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -844,6 +850,18 @@ private fun HomeScreenSearchBar(
                         contentDescription = "Clear",
                         tint = ClaySecondaryLabel,
                         modifier = Modifier.size(18.dp)
+                    )
+                }
+            } else if (onMicClick != null) {
+                IconButton(
+                    onClick = onMicClick,
+                    modifier = Modifier.size(28.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Mic,
+                        contentDescription = "Hey Melo Voice Control",
+                        tint = if (isVoiceActive) ClayPrimary else ClaySecondaryLabel.copy(alpha = 0.8f),
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }

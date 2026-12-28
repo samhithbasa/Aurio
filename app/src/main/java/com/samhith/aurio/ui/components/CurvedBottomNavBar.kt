@@ -63,6 +63,10 @@ import com.samhith.aurio.ui.theme.ClayPrimary
 import com.samhith.aurio.ui.theme.ClayPrimaryGradient
 import com.samhith.aurio.ui.theme.ClaySecondaryLabel
 import com.samhith.aurio.ui.theme.clayCircle
+import com.samhith.aurio.ui.theme.AppleGlassActiveGradient
+import com.samhith.aurio.ui.theme.appleGlassCircle
+import com.samhith.aurio.ui.theme.appleGlassGlow
+import androidx.compose.ui.geometry.Offset
 
 enum class HomeTab(val label: String, val icon: ImageVector) {
     HOME("Home", Icons.Default.Home),
@@ -72,12 +76,12 @@ enum class HomeTab(val label: String, val icon: ImageVector) {
 }
 
 /**
- * Modern Curved Notch Floating Bottom Navigation Bar matching the reference design:
- * - Clean white/clay pill container with rounded corners
+ * Modern Curved Notch Floating Bottom Navigation Bar:
+ * - Ultra-thin translucent frosted Apple Glass container with rounded corners
  * - Concave scooped notch dipping dynamically at the active tab position
- * - Elevated floating circular active badge sitting inside the scoop
+ * - Elevated floating circular active badge in Apple Liquid Glass sitting inside the scoop
  * - Active label in signature accent color placed beneath the scoop
- * - Clean vertical inactive items with subtle grey typography
+ * - Clean vertical inactive items with subtle typography
  * - Smooth spring morphing slide animation across tabs
  */
 @Composable
@@ -121,7 +125,7 @@ fun CurvedBottomNavBar(
         val activeCenterXPx = tabWidthPx * (animatedIndex + 0.5f)
         val activeCenterXDp = tabWidth * (animatedIndex + 0.5f)
 
-        // 1. Floating Scooped Pill Container (Custom Bezier Path with Shadow & Specular Gradient)
+        // 1. Floating Scooped Frosted Glass Container (Custom Bezier Path with Specular Rim)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -136,39 +140,59 @@ fun CurvedBottomNavBar(
                         notchDepth = notchDepthPx
                     )
 
-                    // Ambient Diffuse Drop Shadow
+                    // Ambient Diffuse Glass Drop Shadow
                     drawIntoCanvas { canvas ->
                         val shadowPaint = Paint().asFrameworkPaint().apply {
                             isAntiAlias = true
-                            color = android.graphics.Color.argb(40, 110, 115, 145)
-                            maskFilter = BlurMaskFilter(28f, BlurMaskFilter.Blur.NORMAL)
+                            color = android.graphics.Color.argb(35, 75, 82, 115)
+                            maskFilter = BlurMaskFilter(26f, BlurMaskFilter.Blur.NORMAL)
                         }
                         canvas.nativeCanvas.drawPath(path.asAndroidPath(), shadowPaint)
                     }
 
-                    // Solid Soft Clay / Clean White Pill Fill
+                    // Translucent Apple Frosted Glass Scoop Fill
                     drawPath(
                         path = path,
-                        brush = Brush.verticalGradient(
+                        brush = Brush.linearGradient(
                             colors = listOf(
-                                Color(0xFFFFFFFF),
-                                Color(0xFFF9F8FD),
-                                Color(0xFFECEAF4)
-                            )
+                                Color(0xD8FFFFFF), // 85% translucent frosted glass at light source
+                                Color(0xA4F8F7FD), // 64% translucent diffusion
+                                Color(0x90ECE8F8)  // 56% translucent glass base
+                            ),
+                            start = Offset(0f, 0f),
+                            end = Offset(size.width * 0.85f, size.height)
                         )
                     )
 
-                    // Specular 3D Border Outline
+                    // Dual-Tone Specular 3D Glass Rim
                     drawPath(
                         path = path,
-                        brush = Brush.verticalGradient(
+                        brush = Brush.linearGradient(
                             colors = listOf(
                                 Color.White.copy(alpha = 0.95f),
-                                Color(0xFFE4E1EE).copy(alpha = 0.70f),
-                                Color(0xFFD0CCE0).copy(alpha = 0.40f)
-                            )
+                                Color.White.copy(alpha = 0.40f),
+                                Color(0xFFC6C0DE).copy(alpha = 0.22f)
+                            ),
+                            start = Offset(0f, 0f),
+                            end = Offset(size.width, size.height)
                         ),
                         style = Stroke(width = with(density) { 1.2.dp.toPx() })
+                    )
+
+                    // Subtle Top Horizon Specular Glint
+                    drawLine(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color.White.copy(alpha = 0.70f),
+                                Color.Transparent
+                            ),
+                            startX = 0f,
+                            endX = size.width
+                        ),
+                        start = Offset(cornerRadiusPx, 1.dp.toPx()),
+                        end = Offset(size.width - cornerRadiusPx, 1.dp.toPx()),
+                        strokeWidth = 1.2.dp.toPx()
                     )
                 }
         ) {
@@ -177,10 +201,10 @@ fun CurvedBottomNavBar(
                 modifier = Modifier
                     .offset(x = activeCenterXDp - bubbleSize / 2, y = (-15).dp)
                     .size(bubbleSize)
-                    .clayCircle(
-                        elevation = 10.dp,
-                        gradient = ClayPrimaryGradient,
-                        shadowColor = Color(0x557A96FE)
+                    .appleGlassCircle(
+                        elevation = 9.dp,
+                        gradient = AppleGlassActiveGradient,
+                        shadowColor = Color(0x556887FE)
                     ),
                 contentAlignment = Alignment.Center
             ) {

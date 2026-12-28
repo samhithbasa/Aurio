@@ -66,6 +66,9 @@ class AudioPlayerManager private constructor(private val appContext: Context) {
     val spatialAudioManager = SpatialAudioManager.getInstance(appContext)
     private val spatialAudioProcessor = SpatialAudioProcessor(spatialAudioManager)
 
+    /** Reference signal tap for MobileEchoCanceller to cancel loudspeaker audio from microphone */
+    private val playbackReferenceAudioProcessor = PlaybackReferenceAudioProcessor()
+
     private val renderersFactory = object : DefaultRenderersFactory(appContext) {
         override fun buildAudioSink(
             context: Context,
@@ -75,8 +78,7 @@ class AudioPlayerManager private constructor(private val appContext: Context) {
             return DefaultAudioSink.Builder(context)
                 .setEnableFloatOutput(enableFloatOutput)
                 .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                // Haptics only measures the audio; the spatial effect then reshapes it
-                .setAudioProcessors(arrayOf(hapticAudioProcessor, spatialAudioProcessor))
+                .setAudioProcessors(arrayOf(hapticAudioProcessor, spatialAudioProcessor, playbackReferenceAudioProcessor))
                 .build()
         }
     }
@@ -158,6 +160,7 @@ class AudioPlayerManager private constructor(private val appContext: Context) {
 
     // Volume & Ducking Control
     private var volumeFadeJob: Job? = null
+    private var microDuckJob: Job? = null
     private var userTargetVolume: Float = 1.0f
     private val _isDucked = MutableStateFlow(false)
     val isDucked: StateFlow<Boolean> = _isDucked.asStateFlow()
@@ -818,11 +821,52 @@ class AudioPlayerManager private constructor(private val appContext: Context) {
     }
 
     /**
-     * Smoothly ducks playback volume (e.g., when the AI assistant wakes up).
-     * Immediately drops volume to whisper-level (0.04f / ~4%) on the main thread
-     * so user speech and TTS are completely clear and unobscured.
+     * Instantly dips volume by ~6 dB (factor of ~0.45) for a short window (e.g. 350ms)
+     * when a candidate wake word is heard, letting the second word ("...Melo") punch through
+     * without loudspeaker masking. If wake word confirms, full duckVolume is invoked.
+     * If not confirmed, volume fades smoothly back to normal.
+     */
+    fun microDuck(durationMs: Long = 600L) {
+        if (_isDucked.value) return // Already fully ducked for command interaction
+        microDuckJob?.cancel()
+
+        val normalVolume = if (exoPlayer.volume > 0.15f) exoPlayer.volume else userTargetVolume
+        val dippedVolume = (normalVolume * 0.08f).coerceAtLeast(0.04f)
+
+        // Smooth 40ms ramp down to avoid DAC step discontinuity / mic click
+        microDuckJob = scope.launch {
+            val downSteps = 4
+            val downStepDelay = 10L
+            for (i in 1..downSteps) {
+                val frac = i / downSteps.toFloat()
+                exoPlayer.volume = normalVolume - (normalVolume - dippedVolume) * frac
+                delay(downStepDelay)
+            }
+            exoPlayer.volume = dippedVolume
+            Log.d(TAG, "microDuck: smoothly dipped volume from $normalVolume to $dippedVolume for ${durationMs}ms")
+
+            delay(durationMs)
+            if (!_isDucked.value && Math.abs(exoPlayer.volume - dippedVolume) < 0.02f) {
+                // Restore smoothly back to normal
+                val steps = 6
+                val stepDelay = 25L
+                for (i in 1..steps) {
+                    val frac = i / steps.toFloat()
+                    exoPlayer.volume = dippedVolume + (normalVolume - dippedVolume) * frac
+                    delay(stepDelay)
+                }
+                exoPlayer.volume = normalVolume
+                Log.d(TAG, "microDuck: smoothly restored volume back to $normalVolume")
+            }
+        }
+    }
+
+    /**
+     * Smoothly ducks playback volume.
+     * Immediately drops volume to whisper-level (0.04f / ~4%) on the main thread.
      */
     fun duckVolume(targetVolume: Float = 0.04f, durationMs: Long = 100L) {
+        microDuckJob?.cancel()
         volumeFadeJob?.cancel()
         _isDucked.value = true
         val startVolume = if (exoPlayer.volume > 0.15f) exoPlayer.volume else userTargetVolume
@@ -841,6 +885,7 @@ class AudioPlayerManager private constructor(private val appContext: Context) {
      * Smoothly restores playback volume back to the user's pre-ducked level.
      */
     fun restoreVolume(durationMs: Long = 200L) {
+        microDuckJob?.cancel()
         volumeFadeJob?.cancel()
         _isDucked.value = false
         val startVolume = exoPlayer.volume
@@ -863,6 +908,7 @@ class AudioPlayerManager private constructor(private val appContext: Context) {
      * Explicitly sets ExoPlayer volume directly (0f to 1f) and updates base target volume.
      */
     fun setVolume(volume: Float) {
+        microDuckJob?.cancel()
         volumeFadeJob?.cancel()
         val clamped = volume.coerceIn(0f, 1f)
         userTargetVolume = clamped

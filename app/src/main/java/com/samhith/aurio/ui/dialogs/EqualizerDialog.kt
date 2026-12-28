@@ -54,6 +54,8 @@ import com.samhith.aurio.ui.theme.ClayPrimary
 import com.samhith.aurio.ui.theme.ClaySurface
 import com.samhith.aurio.ui.theme.ClayInset
 import com.samhith.aurio.ui.theme.ClayPrimaryGradient
+import com.samhith.aurio.ui.theme.appleGlassCard
+import com.samhith.aurio.ui.theme.AppleGlassCardGradient
 
 /**
  * 5-Band AudioFX Equalizer dialog with preset selector chips,
@@ -77,17 +79,13 @@ fun EqualizerDialog(
         Box(
             modifier = Modifier
                 .fillMaxWidth(0.96f)
-                .clip(RoundedCornerShape(24.dp))
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            ClaySurface,
-                            ClayBackground
-                        )
-                    )
+                .appleGlassCard(
+                    cornerRadius = 28.dp,
+                    elevation = 16.dp,
+                    gradient = AppleGlassCardGradient,
+                    strokeWidth = 1.2.dp,
+                    glowColor = ClayPrimary.copy(alpha = 0.25f)
                 )
-                .border(1.2.dp, ClayInset, RoundedCornerShape(24.dp))
-                .aurioGlow(ClayPrimary, alpha = 0.25f, blurRadius = 24.dp)
                 .padding(20.dp)
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {

@@ -40,11 +40,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 
-import com.samhith.aurio.data.ai.AssistantMode
-import com.samhith.aurio.data.ai.AssistantUiAction
-import com.samhith.aurio.data.ai.AurioAssistantService
-import com.samhith.aurio.data.ai.AurioSystemOverlayManager
-import com.samhith.aurio.data.ai.AurioWakeWordManager
 import com.samhith.aurio.data.auth.AuthRepository
 import com.samhith.aurio.data.auth.UserAccount
 import com.samhith.aurio.data.music.MusicRepository
@@ -52,8 +47,6 @@ import com.samhith.aurio.data.music.SearchCategory
 import com.samhith.aurio.data.network.NetworkMonitor
 import com.samhith.aurio.data.player.AudioPlayerManager
 import com.samhith.aurio.data.player.AurioDynamicIslandOverlayManager
-import com.samhith.aurio.ui.ai.FloatingAiBubble
-import com.samhith.aurio.ui.ai.SiriWaveAssistantOverlay
 import com.samhith.aurio.ui.auth.AuthScreen
 
 import com.samhith.aurio.ui.artists.ArtistDetailItem
@@ -73,7 +66,11 @@ import com.samhith.aurio.data.download.DownloadManager
 import com.samhith.aurio.data.library.LibraryRepository
 import com.samhith.aurio.data.room.Room
 import com.samhith.aurio.data.room.RoomSessionManager
+import com.samhith.aurio.data.settings.AppSettingsManager
+import com.samhith.aurio.data.voice.VoiceAssistantManager
 import com.samhith.aurio.ui.components.AurioBottomBanner
+import com.samhith.aurio.ui.components.VoiceEnrollmentDialog
+import com.samhith.aurio.ui.voice.VoiceBottomWaveOverlay
 import com.samhith.aurio.ui.components.HomeTab
 import com.samhith.aurio.ui.library.DownloadsScreen
 import com.samhith.aurio.ui.library.LibraryScreen
@@ -87,6 +84,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.samhith.aurio.ui.theme.AppleBackground
+import com.samhith.aurio.ui.components.AppleAmbientGlassCanvas
 
 enum class AppNavScreen {
     SPLASH,
@@ -111,29 +109,24 @@ enum class AppNavScreen {
 class MainActivity : ComponentActivity() {
 
     private val openFullPlayerRequest = kotlinx.coroutines.flow.MutableStateFlow(false)
-    private val pendingTargetScreen = kotlinx.coroutines.flow.MutableStateFlow<AppNavScreen?>(null)
-    private val pendingUiAction = kotlinx.coroutines.flow.MutableStateFlow<AssistantUiAction?>(null)
-    private val pendingSearchQuery = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+
+    companion object {
+        val pendingTargetScreen = kotlinx.coroutines.flow.MutableStateFlow<AppNavScreen?>(null)
+        val pendingSearchQuery = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+
+        fun navigateTo(screen: AppNavScreen) {
+            pendingTargetScreen.value = screen
+        }
+
+        fun triggerSearch(query: String) {
+            pendingSearchQuery.value = query
+        }
+    }
 
     private fun handleNavigationIntent(intent: Intent?) {
         if (intent == null) return
         if (intent.getBooleanExtra("OPEN_FULL_PLAYER", false)) {
             openFullPlayerRequest.value = true
-        }
-        intent.getStringExtra(AurioWakeWordManager.EXTRA_TARGET_SCREEN)?.let { screenName ->
-            try {
-                pendingTargetScreen.value = AppNavScreen.valueOf(screenName)
-            } catch (_: Exception) {}
-        }
-        intent.getStringExtra(AurioWakeWordManager.EXTRA_UI_ACTION)?.let { actionName ->
-            try {
-                pendingUiAction.value = AssistantUiAction.valueOf(actionName)
-            } catch (_: Exception) {}
-        }
-        intent.getStringExtra(AurioWakeWordManager.EXTRA_SEARCH_QUERY)?.let { query ->
-            if (query.isNotBlank()) {
-                pendingSearchQuery.value = query
-            }
         }
     }
 
@@ -145,14 +138,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        // Mode 1: app is on screen, so hide the system bubble & background dynamic island
-        AurioSystemOverlayManager.getInstance(this).setAppInForeground(true)
         AurioDynamicIslandOverlayManager.getInstance(this).setAppInForeground(true)
-        val wakeManager = AurioWakeWordManager.getInstance(this)
-        wakeManager.setAppInForeground(true)
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            wakeManager.startContinuousListening()
-        }
     }
 
     override fun onPause() {
@@ -167,10 +153,7 @@ class MainActivity : ComponentActivity() {
         try {
             AudioPlayerManager.getInstance(this).savePlaybackState()
         } catch (_: Exception) {}
-        // Mode 2: show system overlay bubble and dynamic island when in background
-        AurioSystemOverlayManager.getInstance(this).setAppInForeground(false)
         AurioDynamicIslandOverlayManager.getInstance(this).setAppInForeground(false)
-        AurioWakeWordManager.getInstance(this).setAppInForeground(false)
     }
 
     override fun onDestroy() {
@@ -179,19 +162,16 @@ class MainActivity : ComponentActivity() {
             AudioPlayerManager.getInstance(this).savePlaybackState()
         } catch (_: Exception) {}
         AurioDynamicIslandOverlayManager.getInstance(this).setAppInForeground(false)
-        AurioWakeWordManager.getInstance(this).setAppInForeground(false)
     }
 
     override fun onStart() {
         super.onStart()
-        AurioSystemOverlayManager.getInstance(this).setAppInForeground(true)
         AurioDynamicIslandOverlayManager.getInstance(this).setAppInForeground(true)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AurioDynamicIslandOverlayManager.getInstance(this).setAppInForeground(true)
-        AurioSystemOverlayManager.getInstance(this).setAppInForeground(true)
         handleNavigationIntent(intent)
         // Light Apple theme: always dark status/navigation icons, even when the phone is in dark mode
         enableEdgeToEdge(
@@ -207,81 +187,65 @@ class MainActivity : ComponentActivity() {
                 val musicRepository = remember { MusicRepository.getInstance().apply { initialize(context) } }
                 val libraryRepository = remember { LibraryRepository.getInstance().apply { initialize(context) } }
                 val downloadManager = remember { DownloadManager.getInstance().apply { initialize(context) } }
+                val settingsManager = remember { AppSettingsManager.getInstance(context) }
+                val isHeyMeloEnabled by settingsManager.isHeyMeloEnabled.collectAsState()
+                val hasCompletedVoiceEnrollment by settingsManager.hasCompletedVoiceEnrollment.collectAsState()
+                var showVoiceEnrollmentDialog by remember { mutableStateOf(false) }
+
+                // Dedicated microphone permission launcher for assistant setup
+                val micPermissionLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.RequestPermission()
+                ) { isGranted ->
+                    if (isGranted) {
+                        if (!hasCompletedVoiceEnrollment) {
+                            showVoiceEnrollmentDialog = true
+                        } else if (isHeyMeloEnabled) {
+                            VoiceAssistantManager.getInstance(context).startListening()
+                        }
+                    }
+                }
+
+                // Fresh install or re-enrollment: Request mic permission first, then open 3-take setup
+                LaunchedEffect(hasCompletedVoiceEnrollment) {
+                    if (!hasCompletedVoiceEnrollment) {
+                        val hasMicPermission = ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.RECORD_AUDIO
+                        ) == PackageManager.PERMISSION_GRANTED
+                        if (!hasMicPermission) {
+                            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        } else {
+                            showVoiceEnrollmentDialog = true
+                        }
+                    }
+                }
+
+                LaunchedEffect(isHeyMeloEnabled) {
+                    if (isHeyMeloEnabled && ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.RECORD_AUDIO
+                        ) == PackageManager.PERMISSION_GRANTED
+                    ) {
+                        VoiceAssistantManager.getInstance(context).startListening()
+                    }
+                }
+
                 val isOnline by networkMonitor.isOnline.collectAsState()
                 val scope = rememberCoroutineScope()
 
-                // AI Assistant: Use singleton WakeWordManager (shared with AurioAssistantService)
-                val wakeWordManager = remember { AurioWakeWordManager.getInstance(context) }
+                // Request Notification Permission on Android 13+ (API 33+) for media playback
+                val notificationPermissionLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.RequestPermission()
+                ) { /* Granted or dismissed */ }
 
-                val wakeState by wakeWordManager.state.collectAsState()
-                val customAssistantName by wakeWordManager.customAssistantName.collectAsState()
-                val trainingState by wakeWordManager.trainingState.collectAsState()
-                val isSiriOverlayVisible by wakeWordManager.isOverlayVisible.collectAsState()
-                val liveTranscript by wakeWordManager.liveTranscript.collectAsState()
-                val responseMessage by wakeWordManager.responseMessage.collectAsState()
-                val rmsVolume by wakeWordManager.rmsVolume.collectAsState()
-
-                // Request Notification Permission on Android 13+ (API 33+)
-                // Mic and notifications are requested TOGETHER. Android allows only one permission
-                // dialog at a time - firing two separate requests meant the second was silently
-                // dropped ("Can request only one set of permissions at a time"), which left
-                // RECORD_AUDIO ungranted and the whole assistant mute.
-                val assistantPermissionLauncher = rememberLauncherForActivityResult(
-                    contract = ActivityResultContracts.RequestMultiplePermissions()
-                ) { results ->
-                    if (results[Manifest.permission.RECORD_AUDIO] == true) {
-                        wakeWordManager.setHandsFreeHotword(true)
-                        wakeWordManager.startContinuousListening()
-                        AurioAssistantService.start(context)
-                    }
-                }
-
-                // Overlay Permission Launcher for System-Wide Floating Bubble
-                val overlayPermissionLauncher = rememberLauncherForActivityResult(
-                    contract = ActivityResultContracts.StartActivityForResult()
-                ) {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && Settings.canDrawOverlays(context)) {
-                        AurioAssistantService.start(context)
-                    }
-                }
-
-                fun checkOverlayPermission() {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(context)) {
-                        try {
-                            val intent = Intent(
-                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                Uri.parse("package:${context.packageName}")
-                            )
-                            overlayPermissionLauncher.launch(intent)
-                        } catch (_: Exception) {}
-                    }
-                }
-
-                fun checkAudioPermissionAndStart() {
-                    val missing = mutableListOf<String>()
-                    if (ContextCompat.checkSelfPermission(
-                            context,
-                            Manifest.permission.RECORD_AUDIO
-                        ) != PackageManager.PERMISSION_GRANTED
-                    ) {
-                        missing.add(Manifest.permission.RECORD_AUDIO)
-                    }
+                fun checkNotificationPermission() {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                         ContextCompat.checkSelfPermission(
                             context,
                             Manifest.permission.POST_NOTIFICATIONS
                         ) != PackageManager.PERMISSION_GRANTED
                     ) {
-                        missing.add(Manifest.permission.POST_NOTIFICATIONS)
-                    }
-
-                    if (missing.isEmpty()) {
-                        wakeWordManager.setHandsFreeHotword(true)
-                        wakeWordManager.startContinuousListening()
-                        AurioAssistantService.start(context)
-                    } else {
-                        // One dialog for both, so neither request gets dropped
-                        assistantPermissionLauncher.launch(missing.toTypedArray())
+                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                     }
                 }
 
@@ -320,8 +284,6 @@ class MainActivity : ComponentActivity() {
                 var activeSearchCategory by remember { mutableStateOf(SearchCategory.ALL) }
                 var activeRoom by remember { mutableStateOf<Room?>(null) }
                 var showSpotifyImportDialog by remember { mutableStateOf(false) }
-                // Player panel the assistant asked for by voice, consumed by FullPlayerScreen
-                var assistantPanelRequest by remember { mutableStateOf<AssistantUiAction?>(null) }
 
                 // Floating Bottom Banner notification state
                 var bannerMessage by remember { mutableStateOf("") }
@@ -339,7 +301,6 @@ class MainActivity : ComponentActivity() {
                 }
 
                 val intentTargetScreen by pendingTargetScreen.collectAsState()
-                val intentUiAction by pendingUiAction.collectAsState()
                 val intentSearchQuery by pendingSearchQuery.collectAsState()
 
                 LaunchedEffect(intentTargetScreen) {
@@ -351,25 +312,6 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                LaunchedEffect(intentUiAction) {
-                    intentUiAction?.let { action ->
-                        when (action) {
-                            AssistantUiAction.OPEN_FULL_PLAYER -> isFullPlayerVisible = true
-                            AssistantUiAction.CLOSE_FULL_PLAYER -> isFullPlayerVisible = false
-                            AssistantUiAction.OPEN_SPOTIFY_IMPORT -> showSpotifyImportDialog = true
-                            AssistantUiAction.OPEN_LYRICS,
-                            AssistantUiAction.OPEN_QUEUE,
-                            AssistantUiAction.OPEN_EQUALIZER,
-                            AssistantUiAction.OPEN_HAPTICS,
-                            AssistantUiAction.OPEN_SLEEP_TIMER -> {
-                                isFullPlayerVisible = true
-                                assistantPanelRequest = action
-                            }
-                        }
-                        pendingUiAction.value = null
-                    }
-                }
-
                 LaunchedEffect(intentSearchQuery) {
                     intentSearchQuery?.let { query ->
                         activeSearchQuery = query
@@ -378,45 +320,6 @@ class MainActivity : ComponentActivity() {
                             currentScreen = AppNavScreen.SEARCH_SEE_ALL
                         }
                         pendingSearchQuery.value = null
-                    }
-                }
-
-                LaunchedEffect(wakeWordManager) {
-                    wakeWordManager.executionResultFlow.collect { result ->
-                        if (result.bannerMessage != null) {
-                            showBanner(result.bannerMessage)
-                        }
-                        if (result.searchQuery != null) {
-                            activeSearchQuery = result.searchQuery
-                            activeSearchCategory = SearchCategory.ALL
-                            if (currentScreen != AppNavScreen.SPLASH && currentScreen != AppNavScreen.AUTH) {
-                                currentScreen = AppNavScreen.SEARCH_SEE_ALL
-                            }
-                        }
-                        if (result.targetScreen != null) {
-                            if (currentScreen == AppNavScreen.SPLASH) {
-                                pendingTargetScreen.value = result.targetScreen
-                            } else {
-                                currentScreen = result.targetScreen
-                            }
-                        }
-                        // Voice-driven UI: "show lyrics", "open the queue", "equalizer", …
-                        when (result.uiAction) {
-                            AssistantUiAction.OPEN_FULL_PLAYER -> isFullPlayerVisible = true
-                            AssistantUiAction.CLOSE_FULL_PLAYER -> isFullPlayerVisible = false
-                            AssistantUiAction.OPEN_SPOTIFY_IMPORT -> showSpotifyImportDialog = true
-                            AssistantUiAction.OPEN_LYRICS,
-                            AssistantUiAction.OPEN_QUEUE,
-                            AssistantUiAction.OPEN_EQUALIZER,
-                            AssistantUiAction.OPEN_HAPTICS,
-                            AssistantUiAction.OPEN_SLEEP_TIMER -> {
-                                // These panels live inside the full player, so open it first.
-                                isFullPlayerVisible = true
-                                assistantPanelRequest = result.uiAction
-                            }
-
-                            null -> Unit
-                        }
                     }
                 }
 
@@ -433,24 +336,13 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                // Start continuous hands-free "Hey Aurio" listening when user is logged in
                 LaunchedEffect(currentUser) {
                     if (currentUser != null) {
-                        checkAudioPermissionAndStart()
-                        checkOverlayPermission()
-                    } else {
-                        wakeWordManager.stopContinuousListening()
-                        AurioAssistantService.stop(context)
+                        checkNotificationPermission()
                     }
                 }
 
-                // Singleton lifecycle: Don't destroy the shared WakeWordManager on recomposition.
-                // It persists across the app lifecycle and is managed by AurioAssistantService.
-
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = AppleBackground
-                ) {
+                AppleAmbientGlassCanvas(modifier = Modifier.fillMaxSize()) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         val isOfflineAllowed = currentScreen == AppNavScreen.SPLASH ||
                                 currentScreen == AppNavScreen.LIBRARY ||
@@ -860,46 +752,9 @@ class MainActivity : ComponentActivity() {
                         ) {
                             FullPlayerScreen(
                                 playerManager = playerManager,
-                                onCollapse = { isFullPlayerVisible = false },
-                                assistantPanel = assistantPanelRequest,
-                                onAssistantPanelHandled = { assistantPanelRequest = null }
+                                onCollapse = { isFullPlayerVisible = false }
                             )
                         }
-
-
-
-                        // Floating Draggable AI Assistant Bubble (Visible across every screen when logged in)
-                        if (currentUser != null) {
-                            FloatingAiBubble(
-                                wakeState = wakeState,
-                                onClick = {
-                                    if (ContextCompat.checkSelfPermission(
-                                            context,
-                                            Manifest.permission.RECORD_AUDIO
-                                        ) == PackageManager.PERMISSION_GRANTED
-                                    ) {
-                                        wakeWordManager.triggerManualAwake(AssistantMode.IN_APP)
-                                    } else {
-                                        assistantPermissionLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
-                                    }
-                                }
-                            )
-                        }
-
-                        // Apple Siri-Style Bottom Floating Sound Wave Overlay
-                        SiriWaveAssistantOverlay(
-                            isVisible = isSiriOverlayVisible,
-                            state = wakeState,
-                            assistantName = customAssistantName,
-                            trainingState = trainingState,
-                            liveTranscript = liveTranscript,
-                            responseMessage = responseMessage,
-                            rmsVolume = rmsVolume,
-                            onDismiss = { wakeWordManager.dismissOverlay() },
-                            onChipClick = { query -> wakeWordManager.submitTextCommand(query) },
-                            onConfirmCustomName = { name -> wakeWordManager.submitCustomNameFromUi(name) },
-                            modifier = Modifier.align(Alignment.BottomCenter)
-                        )
 
                         // Floating Bottom Banner with Aurio Logo and confirmation text
                         AurioBottomBanner(
@@ -907,6 +762,22 @@ class MainActivity : ComponentActivity() {
                             isVisible = isBannerVisible,
                             logoBitmap = logoBitmap,
                             modifier = Modifier.align(Alignment.BottomCenter)
+                        )
+
+                        // Ambient Bottom Breathing Wave (Edge-to-Edge, Zero Dialog Box)
+                        VoiceBottomWaveOverlay(
+                            modifier = Modifier.align(Alignment.BottomCenter)
+                        )
+                    }
+
+                    if (showVoiceEnrollmentDialog) {
+                        VoiceEnrollmentDialog(
+                            onDismiss = { showVoiceEnrollmentDialog = false },
+                            onEnrollmentComplete = {
+                                settingsManager.setVoiceEnrollmentCompleted(true)
+                                settingsManager.setHeyMeloEnabled(true)
+                                showVoiceEnrollmentDialog = false
+                            }
                         )
                     }
                 }

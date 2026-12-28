@@ -30,43 +30,45 @@ import androidx.compose.ui.unit.dp
  */
 fun Modifier.clayCard(
     cornerRadius: Dp = 24.dp,
-    elevation: Dp = 8.dp,
-    gradient: Brush = ClayCardGradient,
+    elevation: Dp = 6.dp,
+    gradient: Brush = AppleGlassCardGradient,
     backgroundColor: Color? = null,
     borderAlpha: Float = 0.90f
 ): Modifier = this
     .shadow(
         elevation = elevation,
         shape = RoundedCornerShape(cornerRadius),
-        spotColor = Color(0x388286A4),
-        ambientColor = Color(0x1E6A6E88)
+        spotColor = Color(0x20556080),
+        ambientColor = Color(0x103E4460)
     )
     .clip(RoundedCornerShape(cornerRadius))
     .background(backgroundColor?.let { Brush.linearGradient(listOf(it, it)) } ?: gradient)
     .border(
-        width = 1.2.dp,
-        brush = Brush.verticalGradient(
+        width = 1.0.dp,
+        brush = Brush.linearGradient(
             colors = listOf(
-                Color.White.copy(alpha = borderAlpha),
-                Color(0xFFE4E1EE).copy(alpha = 0.65f * borderAlpha),
-                Color(0xFFD0CCE0).copy(alpha = 0.30f * borderAlpha)
-            )
+                Color.White.copy(alpha = 0.88f * borderAlpha),
+                Color.White.copy(alpha = 0.40f * borderAlpha),
+                Color(0xFFC4BFE0).copy(alpha = 0.22f * borderAlpha)
+            ),
+            start = Offset(0f, 0f),
+            end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
         ),
         shape = RoundedCornerShape(cornerRadius)
     )
     .drawWithContent {
         drawContent()
-        // Top-left diffuse clay highlight sheen
-        val highlightHeight = size.height * 0.45f
+        // Top-left diffuse glass highlight sheen
+        val highlightHeight = size.height * 0.46f
         drawRoundRect(
-            brush = Brush.verticalGradient(
+            brush = Brush.linearGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = 0.55f),
-                    Color.White.copy(alpha = 0.12f),
+                    Color.White.copy(alpha = 0.42f),
+                    Color.White.copy(alpha = 0.08f),
                     Color.Transparent
                 ),
-                startY = 0f,
-                endY = highlightHeight
+                start = Offset(0f, 0f),
+                end = Offset(size.width * 0.70f, highlightHeight)
             ),
             size = Size(size.width, highlightHeight),
             cornerRadius = CornerRadius(cornerRadius.toPx(), cornerRadius.toPx())
@@ -81,183 +83,56 @@ fun Modifier.clayCard(
 fun Modifier.clayPill(
     isSelected: Boolean = true,
     cornerRadius: Dp = 100.dp,
-    elevation: Dp = if (isSelected) 8.dp else 4.dp,
-    selectedGradient: Brush = ClayPrimaryGradient,
-    unselectedGradient: Brush = ClayCardGradient
-): Modifier = this
-    .shadow(
-        elevation = elevation,
-        shape = RoundedCornerShape(cornerRadius),
-        spotColor = if (isSelected) Color(0x407A96FE) else Color(0x288488A6),
-        ambientColor = Color(0x1460647C)
-    )
-    .clip(RoundedCornerShape(cornerRadius))
-    .background(if (isSelected) selectedGradient else unselectedGradient)
-    .border(
-        width = 1.2.dp,
-        brush = if (isSelected) {
-            Brush.verticalGradient(
-                listOf(
-                    Color.White.copy(alpha = 0.85f),
-                    Color(0xFF5A74E8).copy(alpha = 0.40f)
-                )
-            )
-        } else {
-            Brush.verticalGradient(
-                listOf(
-                    Color.White.copy(alpha = 0.95f),
-                    Color(0xFFD8D5E6).copy(alpha = 0.50f)
-                )
-            )
-        },
-        shape = RoundedCornerShape(cornerRadius)
-    )
-    .drawWithContent {
-        drawContent()
-        val shineHeight = size.height * 0.50f
-        drawRoundRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = if (isSelected) 0.50f else 0.40f),
-                    Color.White.copy(alpha = 0.08f),
-                    Color.Transparent
-                ),
-                startY = 0f,
-                endY = shineHeight
-            ),
-            size = Size(size.width, shineHeight),
-            cornerRadius = CornerRadius(cornerRadius.toPx(), cornerRadius.toPx())
-        )
-    }
+    elevation: Dp = if (isSelected) 6.dp else 2.dp,
+    selectedGradient: Brush = AppleGlassActiveGradient,
+    unselectedGradient: Brush = AppleGlassPillGradient
+): Modifier = this.appleGlassPill(
+    isSelected = isSelected,
+    cornerRadius = cornerRadius,
+    elevation = elevation,
+    selectedGradient = selectedGradient,
+    unselectedGradient = unselectedGradient
+)
 
 /**
- * 3D Claymorphic Button (for CTAs like "Create Room", "Join", "Import").
+ * 3D Tactile Glass Button (for CTAs like "Create Room", "Join", "Import").
  */
 fun Modifier.clayButton(
-    gradient: Brush = ClayPrimaryGradient,
+    gradient: Brush = AppleGlassActiveGradient,
     cornerRadius: Dp = 100.dp,
-    elevation: Dp = 7.dp,
+    elevation: Dp = 6.dp,
     backgroundColor: Color? = null
-): Modifier = this
-    .shadow(
-        elevation = elevation,
-        shape = RoundedCornerShape(cornerRadius),
-        spotColor = Color(0x457A96FE),
-        ambientColor = Color(0x205A74E8)
-    )
-    .clip(RoundedCornerShape(cornerRadius))
-    .background(backgroundColor?.let { Brush.linearGradient(listOf(it, it)) } ?: gradient)
-    .border(
-        width = 1.2.dp,
-        brush = Brush.verticalGradient(
-            listOf(
-                Color.White.copy(alpha = 0.90f),
-                Color(0xFF5A74E8).copy(alpha = 0.45f)
-            )
-        ),
-        shape = RoundedCornerShape(cornerRadius)
-    )
-    .drawWithContent {
-        drawContent()
-        val shineH = size.height * 0.48f
-        drawRoundRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = 0.50f),
-                    Color.White.copy(alpha = 0.10f),
-                    Color.Transparent
-                ),
-                startY = 0f,
-                endY = shineH
-            ),
-            size = Size(size.width, shineH),
-            cornerRadius = CornerRadius(cornerRadius.toPx(), cornerRadius.toPx())
-        )
-    }
+): Modifier = this.appleGlassButton(
+    brush = gradient,
+    cornerRadius = cornerRadius,
+    elevation = elevation
+)
 
 /**
- * 3D Claymorphic Circle Modifier (for circular icon buttons, avatars, bubble indicators).
+ * Apple Circular Glass Lens Modifier (for circular icon buttons, avatars, bubble indicators).
  */
 fun Modifier.clayCircle(
-    elevation: Dp = 6.dp,
-    gradient: Brush = ClayCardGradient,
+    elevation: Dp = 5.dp,
+    gradient: Brush = AppleGlassPillGradient,
     backgroundColor: Color? = null,
-    shadowColor: Color = Color(0x358488A6)
-): Modifier = this
-    .shadow(
-        elevation = elevation,
-        shape = CircleShape,
-        spotColor = shadowColor,
-        ambientColor = Color(0x1860647C)
-    )
-    .clip(CircleShape)
-    .background(backgroundColor?.let { Brush.linearGradient(listOf(it, it)) } ?: gradient)
-    .border(
-        width = 1.2.dp,
-        brush = Brush.verticalGradient(
-            listOf(
-                Color.White.copy(alpha = 0.92f),
-                Color(0xFFD8D5E6).copy(alpha = 0.45f)
-            )
-        ),
-        shape = CircleShape
-    )
-    .drawWithContent {
-        drawContent()
-        val shineH = size.height * 0.48f
-        drawRoundRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = 0.50f),
-                    Color.White.copy(alpha = 0.08f),
-                    Color.Transparent
-                ),
-                startY = 0f,
-                endY = shineH
-            ),
-            size = Size(size.width, shineH),
-            cornerRadius = CornerRadius(size.width / 2, size.width / 2)
-        )
-    }
+    shadowColor: Color = Color(0x22556080)
+): Modifier = this.appleGlassCircle(
+    elevation = elevation,
+    gradient = gradient,
+    backgroundColor = backgroundColor,
+    shadowColor = shadowColor
+)
 
 /**
- * Debossed / Inset Clay Trough Modifier (for Search Bar, Input Fields, Track Troughs).
- * Creates the pressed-in clay effect with inner soft shadow and crisp rounded contour.
+ * Apple Frosted Glass Inset Trough Modifier (for Search Bar, Input Fields, Track Troughs).
  */
 fun Modifier.clayInset(
     cornerRadius: Dp = 100.dp,
-    backgroundColor: Color = ClayInset
-): Modifier = this
-    .clip(RoundedCornerShape(cornerRadius))
-    .background(backgroundColor)
-    .border(
-        width = 1.dp,
-        brush = Brush.verticalGradient(
-            listOf(
-                Color(0xFFD2CFDE).copy(alpha = 0.85f),
-                Color.White.copy(alpha = 0.85f)
-            )
-        ),
-        shape = RoundedCornerShape(cornerRadius)
-    )
-    .drawWithContent {
-        drawContent()
-        // Top-inner shadow (pressed-in trough impression)
-        val innerShadowHeight = size.height * 0.35f
-        drawRoundRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(
-                    Color(0x18000000),
-                    Color(0x06000000),
-                    Color.Transparent
-                ),
-                startY = 0f,
-                endY = innerShadowHeight
-            ),
-            size = Size(size.width, innerShadowHeight),
-            cornerRadius = CornerRadius(cornerRadius.toPx(), cornerRadius.toPx())
-        )
-    }
+    backgroundColor: Color = AppleGlassUltraThin
+): Modifier = this.appleGlassInset(
+    cornerRadius = cornerRadius,
+    backgroundColor = backgroundColor
+)
 
 /**
  * Soft Ambient Colored Glow for Clay Elements.

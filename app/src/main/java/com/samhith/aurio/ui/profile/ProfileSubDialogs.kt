@@ -50,6 +50,7 @@ import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MailOutline
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
@@ -59,6 +60,7 @@ import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Settings
+import com.samhith.aurio.ui.components.VoiceEnrollmentDialog
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Speed
@@ -879,7 +881,12 @@ fun AppSettingsDialog(
     val isWifiOnly by settingsManager.isWifiOnlyStreaming.collectAsState()
     val isBeatHaptics by settingsManager.isBeatHapticsEnabled.collectAsState()
     val equalizerPreset by settingsManager.equalizerPreset.collectAsState()
-
+    val isHeyMelo by settingsManager.isHeyMeloEnabled.collectAsState()
+    val isVoiceEnrolled by settingsManager.hasCompletedVoiceEnrollment.collectAsState()
+    val assistantVoicePersona by settingsManager.assistantVoicePersona.collectAsState()
+    val assistantManager = remember { com.samhith.aurio.data.voice.VoiceAssistantManager.getInstance(context) }
+    val voiceProfileManager = remember { com.samhith.aurio.data.voice.VoiceProfileManager.getInstance(context) }
+    var showVoiceEnrollmentDialog by remember { mutableStateOf(false) }
     var cacheSizeMb by remember {
         mutableStateOf(String.format("%.1f MB", settingsManager.getCacheSizeBytes() / (1024.0 * 1024.0)))
     }
@@ -979,7 +986,153 @@ fun AppSettingsDialog(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Section 2: Beat Haptic Vibration
+                // Section 2: Voice Assistant ("Hey Melo")
+                SectionHeader("VOICE ASSISTANT")
+                PrivacyToggleRow(
+                    title = "Hey Melo Hands-Free",
+                    subtitle = "Say \"Hey Melo\" to pause, skip, like, or adjust volume (100% on-device)",
+                    icon = Icons.Default.Mic,
+                    checked = isHeyMelo,
+                    onCheckedChange = { enable ->
+                        if (enable) {
+                            if (isVoiceEnrolled) {
+                                settingsManager.setHeyMeloEnabled(true)
+                            } else {
+                                showVoiceEnrollmentDialog = true
+                            }
+                        } else {
+                            settingsManager.setHeyMeloEnabled(false)
+                        }
+                    }
+                )
+
+                if (isHeyMelo) {
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // Voice Persona Selection
+                    Text(
+                        text = "ASSISTANT VOICE",
+                        color = ClaySecondaryLabel,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                    )
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    val personas = listOf(
+                        Triple("Aria", "Warm Natural", "Female"),
+                        Triple("Atlas", "Deep Calm", "Male"),
+                        Triple("Nova", "Bright Cheerful", "Female"),
+                        Triple("Echo", "Crisp Modern", "Modern")
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        personas.forEach { (name, trait, _) ->
+                            val isSelected = name == assistantVoicePersona
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (isSelected) ClayPrimary.copy(alpha = 0.18f) else ClayInset)
+                                    .border(
+                                        width = if (isSelected) 1.5.dp else 0.8.dp,
+                                        color = if (isSelected) ClayPrimary else Color.Transparent,
+                                        shape = RoundedCornerShape(12.dp)
+                                    )
+                                    .clickable {
+                                        settingsManager.setAssistantVoicePersona(name)
+                                        assistantManager.previewVoicePersona(name)
+                                    }
+                                    .padding(vertical = 10.dp, horizontal = 4.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(
+                                        text = name,
+                                        color = if (isSelected) ClayPrimary else ClayLabel,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = trait,
+                                        color = if (isSelected) ClayPrimary.copy(alpha = 0.85f) else ClaySecondaryLabel,
+                                        fontSize = 9.5.sp,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(ClayInset)
+                            .clickable { showVoiceEnrollmentDialog = true }
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = if (isVoiceEnrolled) "Retrain Voice Model (3 Steps)" else "Set Up Voice Match",
+                            color = ClayPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Icon(
+                            imageVector = Icons.Default.Mic,
+                            contentDescription = null,
+                            tint = ClayPrimary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+
+                    if (isVoiceEnrolled) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(ClayInset)
+                                .clickable {
+                                    voiceProfileManager.deleteProfile()
+                                    settingsManager.setVoiceEnrollmentCompleted(false)
+                                    settingsManager.setHeyMeloEnabled(false)
+                                    showVoiceEnrollmentDialog = true
+                                }
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Delete & Retake Voice Recognition",
+                                color = Color(0xFFFF5252),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Icon(
+                                imageVector = Icons.Default.DeleteSweep,
+                                contentDescription = null,
+                                tint = Color(0xFFFF5252),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Section 3: Beat Haptic Vibration
                 SectionHeader("HAPTICS & BEATS")
                 PrivacyToggleRow(
                     title = "Beat-Sync Vibration",
@@ -1097,6 +1250,17 @@ fun AppSettingsDialog(
                 }
             }
         }
+    }
+
+    if (showVoiceEnrollmentDialog) {
+        VoiceEnrollmentDialog(
+            onDismiss = { showVoiceEnrollmentDialog = false },
+            onEnrollmentComplete = {
+                settingsManager.setVoiceEnrollmentCompleted(true)
+                settingsManager.setHeyMeloEnabled(true)
+                showVoiceEnrollmentDialog = false
+            }
+        )
     }
 }
 

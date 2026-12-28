@@ -626,20 +626,37 @@ class InnertubeClient private constructor() {
         null
     }
 
+    fun prewarmConnection() {
+        try {
+            val req = Request.Builder()
+                .url("$SAAVN_BASE?__call=autocomplete.get&_format=json&query=a&ctx=android")
+                .header("User-Agent", "Mozilla/5.0")
+                .build()
+            httpClient.newCall(req).enqueue(object : okhttp3.Callback {
+                override fun onFailure(call: okhttp3.Call, e: java.io.IOException) {}
+                override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) { response.close() }
+            })
+        } catch (_: Exception) {}
+    }
+
     private fun parseSaavnSongItem(item: JSONObject): SongItem? {
         val id = item.optString("id", "")
+        val moreInfo = item.optJSONObject("more_info")
         val title = unescapeHtml(item.optString("song", "").ifBlank { item.optString("title", "") })
         if (title.isBlank()) return null
 
         val artist = unescapeHtml(
             item.optString("singers", "")
+                .ifBlank { moreInfo?.optString("singers", "") ?: "" }
                 .ifBlank { item.optString("primary_artists", "") }
+                .ifBlank { moreInfo?.optString("primary_artists", "") ?: "" }
                 .ifBlank { item.optString("music", "") }
+                .ifBlank { moreInfo?.optString("music", "") ?: "" }
                 .ifBlank { "Aurio Music" }
         )
 
-        val album = unescapeHtml(item.optString("album", ""))
-        val durationStr = item.optString("duration", "0")
+        val album = unescapeHtml(item.optString("album", "").ifBlank { moreInfo?.optString("album", "") ?: "" })
+        val durationStr = item.optString("duration", "").ifBlank { moreInfo?.optString("duration", "0") ?: "0" }
         val durationSeconds = durationStr.toLongOrNull() ?: 0L
 
         val durationText = if (durationSeconds > 0) {
@@ -649,6 +666,7 @@ class InnertubeClient private constructor() {
         } else ""
 
         var image = item.optString("image", "")
+            .ifBlank { moreInfo?.optString("image", "") ?: "" }
         if (image.isNotBlank()) {
             image = image.replace("150x150", "500x500")
                 .replace("50x50", "500x500")
@@ -656,7 +674,8 @@ class InnertubeClient private constructor() {
         }
 
         val encryptedMediaUrl = item.optString("encrypted_media_url", "")
-        val directStreamUrl = decryptMediaUrl(encryptedMediaUrl)
+            .ifBlank { moreInfo?.optString("encrypted_media_url", "") ?: "" }
+        val directStreamUrl = if (encryptedMediaUrl.isNotBlank()) decryptMediaUrl(encryptedMediaUrl) else null
 
         return SongItem(
             id = if (id.isNotBlank()) id else title.hashCode().toString(),
@@ -667,7 +686,7 @@ class InnertubeClient private constructor() {
             durationText = durationText,
             thumbnailUrl = image,
             streamUrl = directStreamUrl,
-            encryptedMediaUrl = encryptedMediaUrl
+            encryptedMediaUrl = encryptedMediaUrl.ifBlank { null }
         )
     }
 

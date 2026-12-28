@@ -43,6 +43,10 @@ import com.samhith.aurio.ui.theme.ClayInset
 import com.samhith.aurio.ui.theme.ClayLabel
 import com.samhith.aurio.ui.theme.ClaySecondaryLabel
 import com.samhith.aurio.ui.theme.ClaySurface
+import com.samhith.aurio.ui.theme.appleGlassCard
+import com.samhith.aurio.ui.theme.appleGlassPill
+import com.samhith.aurio.ui.theme.AppleGlassCardGradient
+import com.samhith.aurio.ui.theme.AppleGlassPillGradient
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -65,20 +69,21 @@ fun SpatialAudioCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(ClaySurface.copy(alpha = 0.9f))
-            .border(
-                width = 1.dp,
-                color = if (isActive) ClayPrimary.copy(alpha = 0.35f) else ClayInset,
-                shape = RoundedCornerShape(20.dp)
+            .appleGlassCard(
+                cornerRadius = 20.dp,
+                elevation = 6.dp,
+                gradient = if (isActive) AppleGlassCardGradient else AppleGlassPillGradient,
+                strokeWidth = 1.1.dp,
+                glowColor = if (isActive) ClayPrimary.copy(alpha = 0.28f) else Color.Transparent
             )
             .padding(horizontal = 14.dp, vertical = 12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            LiveOrbit(
+            com.samhith.aurio.ui.components.Spatial3DSoundDome(
                 spatialAudioManager = spatialAudioManager,
                 mode = mode,
-                modifier = Modifier.size(40.dp)
+                modifier = Modifier.size(44.dp),
+                isInteractive = false
             )
 
             Spacer(modifier = Modifier.width(12.dp))
@@ -106,14 +111,13 @@ fun SpatialAudioCard(
             AnimatedVisibility(visible = isActive, enter = fadeIn(), exit = fadeOut()) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(ClayInset)
+                        .appleGlassPill(elevation = 2.dp)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
                             onClick = onOpenSettings
                         )
-                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
                     CardText(text = "Adjust", color = ClayPrimary, size = 11.5, weight = FontWeight.SemiBold)
                 }
