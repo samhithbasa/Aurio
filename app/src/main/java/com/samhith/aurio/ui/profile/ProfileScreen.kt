@@ -1,5 +1,11 @@
 package com.samhith.aurio.ui.profile
 
+import androidx.compose.foundation.layout.navigationBarsPadding
+import com.samhith.aurio.ui.theme.ClayPeachDark
+import com.samhith.aurio.ui.theme.ClayOnPrimary
+import com.samhith.aurio.ui.theme.ClayMintDark
+import com.samhith.aurio.ui.theme.ClayLilacDark
+import com.samhith.aurio.ui.theme.ClayAccentText
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -80,8 +86,8 @@ import com.samhith.aurio.data.download.DownloadManager
 import com.samhith.aurio.data.library.LibraryRepository
 import com.samhith.aurio.data.player.AudioPlayerManager
 import com.samhith.aurio.ui.auth.aurioGlow
-import com.samhith.aurio.ui.components.CurvedBottomNavBar
-import com.samhith.aurio.ui.components.HomeTab
+import com.samhith.aurio.ui.components.BottomNavBarSpace
+import com.samhith.aurio.ui.components.bottomFade
 import com.samhith.aurio.ui.components.MiniPlayer
 import com.samhith.aurio.ui.theme.ClayBackground
 import com.samhith.aurio.ui.theme.ClayCard
@@ -107,9 +113,6 @@ fun ProfileScreen(
     onPlaylistsClick: () -> Unit = {},
     onFollowingArtistsClick: () -> Unit = {},
     onDownloadsClick: () -> Unit = {},
-    onHomeClick: () -> Unit = {},
-    onListenTogetherClick: () -> Unit = {},
-    onLibraryClick: () -> Unit = {},
     onOpenFullPlayer: () -> Unit = {},
     onSignOutClick: () -> Unit = {}
 ) {
@@ -189,7 +192,7 @@ fun ProfileScreen(
                             )
                             Text(
                                 text = "Profile",
-                                color = ClayPrimary,
+                                color = ClayAccentText,
                                 fontSize = 24.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 fontFamily = FontFamily.SansSerif
@@ -215,7 +218,7 @@ fun ProfileScreen(
                         Icon(
                             imageVector = Icons.Default.Settings,
                             contentDescription = "Settings",
-                            tint = ClayPrimary,
+                            tint = ClayAccentText,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -277,7 +280,7 @@ fun ProfileScreen(
                             Icon(
                                 imageVector = Icons.Default.CameraAlt,
                                 contentDescription = "Replace Image",
-                                tint = Color.White,
+                                tint = ClayOnPrimary,
                                 modifier = Modifier.size(17.dp)
                             )
                         }
@@ -301,7 +304,7 @@ fun ProfileScreen(
                         Icon(
                             imageVector = Icons.Default.Edit,
                             contentDescription = "Edit Profile",
-                            tint = ClayPrimary,
+                            tint = ClayAccentText,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -314,7 +317,7 @@ fun ProfileScreen(
                     } ?: "@auriolistener"
                     Text(
                         text = if (handle.startsWith("@")) handle else "@$handle",
-                        color = ClayPrimary,
+                        color = ClayAccentText,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -351,7 +354,7 @@ fun ProfileScreen(
                             count = likedSongs.size.toString(),
                             label = "Liked Songs",
                             icon = Icons.Default.Favorite,
-                            iconTint = ClayPeach,
+                            iconTint = ClayPeachDark,
                             onClick = onLikedSongsClick
                         )
 
@@ -362,7 +365,7 @@ fun ProfileScreen(
                             count = playlists.size.toString(),
                             label = "Playlists",
                             icon = Icons.Default.QueueMusic,
-                            iconTint = ClayLilac,
+                            iconTint = ClayLilacDark,
                             onClick = onPlaylistsClick
                         )
 
@@ -373,7 +376,7 @@ fun ProfileScreen(
                             count = followedArtists.size.toString(),
                             label = "Following",
                             icon = Icons.Default.Person,
-                            iconTint = ClayPrimary,
+                            iconTint = ClayAccentText,
                             onClick = onFollowingArtistsClick
                         )
 
@@ -384,7 +387,7 @@ fun ProfileScreen(
                             count = downloadedSongs.size.toString(),
                             label = "Downloaded",
                             icon = Icons.Default.CloudDownload,
-                            iconTint = ClayMint,
+                            iconTint = ClayMintDark,
                             onClick = onDownloadsClick
                         )
                     }
@@ -495,13 +498,13 @@ fun ProfileScreen(
                         Icon(
                             imageVector = Icons.Default.Logout,
                             contentDescription = "Log Out",
-                            tint = ClayPeach,
+                            tint = ClayPeachDark,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
                             text = "Log Out",
-                            color = ClayPeach,
+                            color = ClayPeachDark,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.SansSerif
@@ -517,6 +520,7 @@ fun ProfileScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)
+                .bottomFade()
         ) {
             val activeSong = currentSong ?: likedSongs.firstOrNull() ?: downloadedSongs.firstOrNull()
             MiniPlayer(
@@ -530,20 +534,10 @@ fun ProfileScreen(
                 onNextClick = { playerManager.playNext() },
                 onPreviousClick = { playerManager.playPrevious(forcePreviousTrack = true) },
                 onCardClick = onOpenFullPlayer,
-                modifier = Modifier.padding(bottom = 12.dp)
+                modifier = Modifier.padding(bottom = 4.dp)
             )
 
-            CurvedBottomNavBar(
-                selectedTab = HomeTab.PROFILE,
-                onTabSelected = { tab ->
-                    when (tab) {
-                        HomeTab.HOME -> onHomeClick()
-                        HomeTab.LISTEN_TOGETHER -> onListenTogetherClick()
-                        HomeTab.LIBRARY -> onLibraryClick()
-                        HomeTab.PROFILE -> { /* Already on profile */ }
-                    }
-                }
-            )
+            Spacer(modifier = Modifier.navigationBarsPadding().height(BottomNavBarSpace))
         }
 
         // ─── SUB-DIALOGS ─────────────────────────────────────────────
@@ -626,7 +620,7 @@ fun ProfileScreen(
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = ClayPeach)
                     ) {
-                        Text("Log Out", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text("Log Out", color = ClayOnPrimary, fontWeight = FontWeight.Bold)
                     }
                 },
                 dismissButton = {
@@ -736,7 +730,7 @@ private fun ProfileToggleRow(
                 Icon(
                     imageVector = icon,
                     contentDescription = title,
-                    tint = ClayPrimary,
+                    tint = ClayAccentText,
                     modifier = Modifier.size(19.dp)
                 )
             }
@@ -800,7 +794,7 @@ private fun ProfileMenuRow(
                 Icon(
                     imageVector = icon,
                     contentDescription = title,
-                    tint = ClayPrimary,
+                    tint = ClayAccentText,
                     modifier = Modifier.size(19.dp)
                 )
             }

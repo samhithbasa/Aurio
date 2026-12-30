@@ -1,5 +1,6 @@
 package com.samhith.aurio.ui.auth
 
+import com.samhith.aurio.ui.theme.ClayAccentText
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -101,7 +102,7 @@ fun ResetPasswordDialog(initialEmail: String, onDismiss: () -> Unit, onDone: () 
             }
             message?.let {
                 Spacer(Modifier.height(10.dp))
-                Text(text = it, fontSize = 12.5.sp, fontFamily = AurioFontFamily, color = ClayPrimary)
+                Text(text = it, fontSize = 12.5.sp, fontFamily = AurioFontFamily, color = ClayAccentText)
             }
             Spacer(Modifier.height(18.dp))
             AurioGradientButton(

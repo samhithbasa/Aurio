@@ -1,5 +1,7 @@
 package com.samhith.aurio.ui.player
 
+import com.samhith.aurio.ui.theme.ClayOnPrimary
+import com.samhith.aurio.ui.theme.ClayAccentText
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -102,7 +104,7 @@ fun SpatialAudioCard(
                         SpatialMode.EIGHT_D -> "Whole track travels around you"
                         SpatialMode.SIXTEEN_D -> "Vocals on one side · beats on the other"
                     },
-                    color = if (isActive) ClayPrimary else ClaySecondaryLabel,
+                    color = if (isActive) ClayAccentText else ClaySecondaryLabel,
                     size = 11.0,
                     weight = FontWeight.Medium
                 )
@@ -119,7 +121,7 @@ fun SpatialAudioCard(
                         )
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
-                    CardText(text = "Adjust", color = Color.White, size = 11.5, weight = FontWeight.SemiBold)
+                    CardText(text = "Adjust", color = ClayOnPrimary, size = 11.5, weight = FontWeight.SemiBold)
                 }
             }
         }

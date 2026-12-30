@@ -1,5 +1,8 @@
 package com.samhith.aurio.ui.artists
 
+import androidx.compose.foundation.layout.navigationBarsPadding
+import com.samhith.aurio.ui.theme.ClayOnPrimary
+import com.samhith.aurio.ui.theme.ClayAccentText
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -73,8 +76,8 @@ import com.samhith.aurio.data.library.LibraryRepository
 import com.samhith.aurio.data.music.MusicRepository
 import com.samhith.aurio.data.player.AudioPlayerManager
 import com.samhith.aurio.ui.home.ArtistProfile
-import com.samhith.aurio.ui.components.CurvedBottomNavBar
-import com.samhith.aurio.ui.components.HomeTab
+import com.samhith.aurio.ui.components.BottomNavBarSpace
+import com.samhith.aurio.ui.components.bottomFade
 import com.samhith.aurio.ui.components.MiniPlayer
 import kotlinx.coroutines.launch
 import com.samhith.aurio.ui.theme.ClayBackground
@@ -281,6 +284,7 @@ fun PopularArtistsSeeAllScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)
+                .bottomFade()
         ) {
             val activeSong = currentSong ?: recentTracks.firstOrNull()
             MiniPlayer(
@@ -294,17 +298,10 @@ fun PopularArtistsSeeAllScreen(
                 onNextClick = { playerManager.playNext() },
                 onPreviousClick = { playerManager.playPrevious(forcePreviousTrack = true) },
                 onCardClick = onOpenFullPlayer,
-                modifier = Modifier.padding(bottom = 12.dp)
+                modifier = Modifier.padding(bottom = 4.dp)
             )
 
-            CurvedBottomNavBar(
-                selectedTab = HomeTab.HOME,
-                onTabSelected = {
-                    if (it == HomeTab.HOME) {
-                        onBackClick()
-                    }
-                }
-            )
+            Spacer(modifier = Modifier.navigationBarsPadding().height(BottomNavBarSpace))
         }
     }
 }
@@ -383,7 +380,7 @@ private fun PopularArtistsHeaderSection(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = "Back",
-                        tint = ClayPrimary,
+                        tint = ClayAccentText,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -546,7 +543,7 @@ private fun PopularArtistsCategoryPills(
             ) {
                 Text(
                     text = category.label,
-                    color = if (isSelected) Color.White else ClaySecondaryLabel,
+                    color = if (isSelected) ClayOnPrimary else ClaySecondaryLabel,
                     fontSize = 12.5.sp,
                     fontFamily = FontFamily.SansSerif,
                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
@@ -593,7 +590,7 @@ private fun PopularArtistRankedCard(
             // 1. Large Bold Rank Number
             Text(
                 text = "$rank",
-                color = if (rank <= 3) ClayPrimary else ClayPrimary,
+                color = if (rank <= 3) ClayAccentText else ClayAccentText,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.ExtraBold,
                 fontFamily = FontFamily.SansSerif,
@@ -625,7 +622,7 @@ private fun PopularArtistRankedCard(
                     Icon(
                         imageVector = Icons.Default.Person,
                         contentDescription = null,
-                        tint = ClayPrimary,
+                        tint = ClayAccentText,
                         modifier = Modifier.size(24.dp)
                     )
                 }
@@ -655,7 +652,7 @@ private fun PopularArtistRankedCard(
                     Icon(
                         imageVector = Icons.Default.CheckCircle,
                         contentDescription = "Verified Artist",
-                        tint = ClayPrimary,
+                        tint = ClayAccentText,
                         modifier = Modifier.size(13.dp)
                     )
                 }
@@ -716,7 +713,7 @@ private fun PopularArtistRankedCard(
             ) {
                 Text(
                     text = if (isFollowing) "Following" else "+ Follow",
-                    color = if (isFollowing) ClayPrimary else Color.White,
+                    color = if (isFollowing) ClayAccentText else ClayOnPrimary,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.SansSerif
@@ -741,7 +738,7 @@ private fun PopularArtistRankedCard(
                 Icon(
                     imageVector = Icons.Default.PlayArrow,
                     contentDescription = "Play Artist Hits",
-                    tint = Color.White,
+                    tint = ClayOnPrimary,
                     modifier = Modifier.size(18.dp)
                 )
             }

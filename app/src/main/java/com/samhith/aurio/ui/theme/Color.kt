@@ -4,51 +4,52 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 
 // ===================================================================================
-// Claymorphism Palette — Soft, Inflated, 3D Tactile Aesthetic
-// 1. #F0EFF6 — Soft Warm / Lavender-tinted Pastel Canvas
-// 2. #2C2C38 — Soft Deep Charcoal Primary Text & High Contrast Elements
-// 3. #7A96FE / #6C5CE7 — Signature Periwinkle / Sky Clay Accent
-// 4. Pastel Clay Accents: Peach (#FFB2B2), Mint (#B0ECC8), Lilac (#D4CCFC)
+// The Samhith palette, shared with the portfolio and CodeStream: pearl, silver, gold, obsidian.
+// - Gold fills carry obsidian text and icons (ClayOnPrimary); white on gold is too faint to read.
+// - Gold text and icons on a light page use the deeper bronze (ClayAccentText).
 // ===================================================================================
 
-val ClayBackground = Color(0x00F0EFF6)       // Transparent canvas exposing living AppleAmbientGlassCanvas
+val ClayBackground = Color(0x00F4F2F8)       // Transparent canvas exposing living AppleAmbientGlassCanvas
 val ClaySurface = Color(0xEAFFFFFF)          // 92% translucent white frosted glass surface
-val ClaySheet = Color(0xFFF8F8FD)            // Dialogs and sheets: solid, so the page behind never shows through
-val ClaySurfaceSoft = Color(0xD4F6F5FB)      // 83% translucent white gradient base
+val ClaySheet = Color(0xFFFAF9FC)            // Dialogs and sheets: solid, so the page behind never shows through
+val ClaySurfaceSoft = Color(0xD4F4F2F8)      // 83% translucent white gradient base
 val ClayCard = Color(0xEEFFFFFF)             // 93% frosted glass card surface
-val ClayLabel = Color(0xFF1C1C26)            // High-contrast deep Apple charcoal text (100% readable)
-val ClaySecondaryLabel = Color(0xFF747488)   // Refined subtitle and secondary label
-val ClayInactiveIcon = Color(0xFF8E8EA0)     // Inactive navigation & icon tint
+val ClayLabel = Color(0xFF101115)            // High-contrast deep Apple charcoal text (100% readable)
+val ClaySecondaryLabel = Color(0xFF67637A)   // Refined subtitle and secondary label
+val ClayInactiveIcon = Color(0xFF7F7A96)     // Inactive navigation & icon tint
 
-// Signature Clay / Apple Glass Primary Colors
-val ClayPrimary = Color(0xFF6B88FE)          // Vibrant Apple periwinkle / blue glass
-val ClayPrimaryLight = Color(0xFF96AEFF)     // Specular light highlight gradient
-val ClayPrimaryDark = Color(0xFF4E6CE8)      // Deep shadow gradient
-val ClayPrimaryGlow = Color(0x356B88FE)      // Ambient colored glow
+// Gold
+val ClayPrimary = Color(0xFFC99D54)          // Gold
+val ClayPrimaryLight = Color(0xFFE4BD70)     // Bright gold
+val ClayPrimaryDark = Color(0xFFAF8756)      // Deep gold
+val ClayAccentText = Color(0xFF8A6535)       // Bronze: accent text and icons on light surfaces
+val ClayOnPrimary = Color(0xFF101115)        // Obsidian: text and icons on gold
+val ClayError = Color(0xFFC0392B)            // Problems only
+val ClayPrimaryGlow = Color(0x35C99D54)      // Ambient colored glow
 
-// Pastel Clay Category Accents
-val ClayPeach = Color(0xFFFFB8B8)            // Liked songs, hearts, favorites
-val ClayPeachDark = Color(0xFFFA9292)
-val ClayPeachLight = Color(0xFFFFD4D4)
+// Category accents: champagne, marble and silver
+val ClayPeach = Color(0xFFD4A95A)            // Liked songs, hearts, favorites
+val ClayPeachDark = Color(0xFF8A6535)
+val ClayPeachLight = Color(0xFFF3E3C3)
 
-val ClayMint = Color(0xFFB0ECC8)             // Spotify import, success
-val ClayMintDark = Color(0xFF7CDAA2)
-val ClayMintLight = Color(0xFFD6F8E4)
+val ClayMint = Color(0xFFAD8C69)             // Spotify import, success
+val ClayMintDark = Color(0xFF8A6535)
+val ClayMintLight = Color(0xFFEFE8DC)
 
-val ClayLilac = Color(0xFFD4CCFC)            // Downloads, rooms, playlists
-val ClayLilacDark = Color(0xFFB0A2F8)
-val ClayLilacLight = Color(0xFFEBE7FE)
+val ClayLilac = Color(0xFFB3AEC2)            // Downloads, rooms, playlists
+val ClayLilacDark = Color(0xFF746F8E)
+val ClayLilacLight = Color(0xFFEAE6F4)
 
-val ClayYellow = Color(0xFFFFE082)           // Stars, highlights
-val ClayYellowDark = Color(0xFFFFCA28)
+val ClayYellow = Color(0xFFE4BD70)           // Stars, highlights
+val ClayYellowDark = Color(0xFFD4A95A)
 
 // Inset Trough / Input Background
-val ClayInset = Color(0x70E6E4EE)            // Translucent debossed glass input & search trough
-val ClayInsetBorder = Color(0x50D8D5E4)
+val ClayInset = Color(0x78DEDAEA)            // Translucent debossed glass input & search trough
+val ClayInsetBorder = Color(0x50D6D3E4)
 
 // Shadow & Highlight Colors
-val ClayShadowDark = Color(0x228C90AB)       // Soft bottom-right diffuse shadow
-val ClayShadowAmbient = Color(0x10707490)    // Ambient surrounding shadow
+val ClayShadowDark = Color(0x229691B1)       // Soft bottom-right diffuse shadow
+val ClayShadowAmbient = Color(0x109691B1)    // Ambient surrounding shadow
 val ClayHighlight = Color(0xE8FFFFFF)        // Top-left specular highlight
 
 // Backwards-compatible Apple/Metallic Aliases so all components inherit Clay Theme
@@ -63,24 +64,24 @@ val AppleSilverDark = ClayPrimaryDark
 val AppleSilverUltraLight = ClaySurfaceSoft
 val AppleBlue = ClayPrimary
 val AppleBlueLight = ClayPrimaryLight
-val AppleOnAccent = Color.White
+val AppleOnAccent = ClayOnPrimary
 val AppleSurface = ClaySurface
 val AppleSurfaceGlass = Color(0xF4FFFFFF)
 val AppleFill = ClayInset
-val AppleSeparator = Color(0xFFDCD9E8)
+val AppleSeparator = Color(0xFFD6D3E4)
 val AppleGreen = ClayMintDark
-val AppleRed = Color(0xFFFF5252)
+val AppleRed = Color(0xFFC0392B)
 
 // ===================================================================================
 // Claymorphic 3D Gradients & Light Brushes
 // ===================================================================================
 
-// Primary Periwinkle Clay Gradient (for active pills, floating bubble, CTA buttons)
+// Gold gradient (for active pills, floating bubble, CTA buttons)
 val ClayPrimaryGradient = Brush.verticalGradient(
     colors = listOf(
-        Color(0xFF9FB6FF),
-        Color(0xFF7A96FE),
-        Color(0xFF5E79EB)
+        Color(0xFFE4BD70),
+        Color(0xFFD0A459),
+        Color(0xFFBF924C)
     )
 )
 
@@ -88,44 +89,44 @@ val ClayPrimaryGradient = Brush.verticalGradient(
 val ClayCardGradient = Brush.linearGradient(
     colors = listOf(
         Color(0xE0FFFFFF),
-        Color(0xBAF6F5FD),
-        Color(0x98ECEAF8)
+        Color(0xBAF8F6FB),
+        Color(0x98EAE6F4)
     )
 )
 
 // Inset Glass Trough Gradient (for search bar, inputs, debossed slots)
 val ClayInsetGradient = Brush.verticalGradient(
     colors = listOf(
-        Color(0x45E2E0EB),
-        Color(0x5CECEAF4),
-        Color(0x70F4F3F9)
+        Color(0x45DEDAEA),
+        Color(0x5CEAE6F4),
+        Color(0x70F4F2F8)
     )
 )
 
-// Pastel Peach Clay Gradient (for Liked Songs, Hearts)
+// Champagne Gradient (for Liked Songs, Hearts)
 val ClayPeachGradient = Brush.verticalGradient(
     colors = listOf(
-        Color(0xFFFFD4D4),
-        Color(0xFFFFB8B8),
-        Color(0xFFFA9292)
+        Color(0xFFF8EED9),
+        Color(0xFFF0DDB6),
+        Color(0xFFE4C78F)
     )
 )
 
-// Pastel Mint Clay Gradient (for Spotify import)
+// Marble Gradient (for Spotify import)
 val ClayMintGradient = Brush.verticalGradient(
     colors = listOf(
-        Color(0xFFD6F8E4),
-        Color(0xFFB0ECC8),
-        Color(0xFF86E0A8)
+        Color(0xFFF6F1EA),
+        Color(0xFFEBE0D3),
+        Color(0xFFDCCBB6)
     )
 )
 
-// Pastel Lilac Clay Gradient (for Downloads, Room bubbles)
+// Silver Gradient (for Downloads, Room bubbles)
 val ClayLilacGradient = Brush.verticalGradient(
     colors = listOf(
-        Color(0xFFEBE7FE),
-        Color(0xFFD4CCFC),
-        Color(0xFFB5A7F8)
+        Color(0xFFF4F2F8),
+        Color(0xFFE2DEED),
+        Color(0xFFCBC6DA)
     )
 )
 
@@ -137,17 +138,17 @@ val AppleGlassUltraThin = Color(0x66FFFFFF)          // 40% frosted glass (toolb
 val AppleGlassThin = Color(0x94FFFFFF)               // 58% frosted glass (cards, pills)
 val AppleGlassRegular = Color(0xC2FFFFFF)            // 76% frosted glass (containers, player sheet)
 val AppleGlassThick = Color(0xE8FFFFFF)              // 91% frosted glass (dialogs, full player)
-val AppleGlassModal = Color(0xF2FAF9FE)              // 95% modal sheet glass
-val AppleGlassDarkTint = Color(0x38181824)           // Translucent dark glass for controls
-val AppleGlassDarkPanel = Color(0x7014141E)          // Deep frosted dark glass
+val AppleGlassModal = Color(0xF2FAF9FC)              // 95% modal sheet glass
+val AppleGlassDarkTint = Color(0x38101115)           // Translucent dark glass for controls
+val AppleGlassDarkPanel = Color(0x70101115)          // Deep frosted dark glass
 val AppleGlassBorderHighlight = Color(0xE6FFFFFF)    // 90% brilliant white specular rim
 val AppleGlassBorderMid = Color(0x66FFFFFF)          // 40% edge refraction
-val AppleGlassBorderShadow = Color(0x286E7494)       // Translucent edge shadow
+val AppleGlassBorderShadow = Color(0x289691B1)       // Translucent edge shadow
 
 // Apple Glass Primary Accents
-val AppleGlassBlue = Color(0xFF6B8AFF)               // Vibrant Apple glass blue
-val AppleGlassCyan = Color(0xFF4AC7F0)               // Cyan refraction
-val AppleGlassGlow = Color(0x407A96FE)               // Neon colored ambient backlight
+val AppleGlassBlue = Color(0xFFC99D54)               // Gold
+val AppleGlassCyan = Color(0xFFE4BD70)               // Bright gold
+val AppleGlassGlow = Color(0x40C99D54)               // Soft gold light
 
 // Aliased Apple Gradients to Glass Gradients
 val ApplePrimaryGradient = ClayPrimaryGradient
@@ -157,23 +158,23 @@ val AppleWhiteCardGradient = ClayCardGradient
 val AppleGlassCardGradient = Brush.linearGradient(
     colors = listOf(
         Color(0xD8FFFFFF),                           // Top-left reflective sheen
-        Color(0xA6F8F7FD),                           // Mid translucent diffusion
-        Color(0x8CF0EDFA)                            // Bottom-right soft glass tint
+        Color(0xA6FAF8FC),                           // Mid translucent diffusion
+        Color(0x8CEFECF6)                            // Bottom-right soft glass tint
     )
 )
 
 val AppleGlassPillGradient = Brush.linearGradient(
     colors = listOf(
         Color(0xEEFFFFFF),
-        Color(0xBAF6F4FD)
+        Color(0xBAF4F2F8)
     )
 )
 
 val AppleGlassActiveGradient = Brush.linearGradient(
     colors = listOf(
-        Color(0xFF8BA5FF),
-        Color(0xFF6887FE),
-        Color(0xFF4F72F7)
+        Color(0xFFE4BD70),
+        Color(0xFFD0A459),
+        Color(0xFFBF924C)
     )
 )
 
@@ -186,9 +187,9 @@ val AppleGlassInsetGradient = Brush.linearGradient(
 
 val AppleDarkPillGradient = Brush.verticalGradient(
     colors = listOf(
-        Color(0xFF2C2C38),
-        Color(0xFF1E1E28),
-        Color(0xFF14141E)
+        Color(0xFF1C1E26),
+        Color(0xFF16171D),
+        Color(0xFF101115)
     )
 )
 
@@ -204,6 +205,6 @@ val AppleCardBorderGradient = Brush.linearGradient(
     colors = listOf(
         Color.White.copy(alpha = 0.90f),
         Color.White.copy(alpha = 0.40f),
-        Color(0xFFC0BCDC).copy(alpha = 0.25f)
+        Color(0xFFB3AEC2).copy(alpha = 0.25f)
     )
 )

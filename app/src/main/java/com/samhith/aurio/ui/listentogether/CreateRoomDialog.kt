@@ -1,5 +1,7 @@
 package com.samhith.aurio.ui.listentogether
 
+import com.samhith.aurio.ui.theme.ClayOnPrimary
+import com.samhith.aurio.ui.theme.ClayAccentText
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -116,7 +118,7 @@ fun CreateRoomDialog(
                     Text(
                         text = buildAnnotatedString {
                             withStyle(SpanStyle(color = ClayLabel)) { append("Create a ") }
-                            withStyle(SpanStyle(color = ClayPrimary)) { append("Room") }
+                            withStyle(SpanStyle(color = ClayAccentText)) { append("Room") }
                         },
                         fontSize = 24.sp,
                         fontFamily = FontFamily.SansSerif,
@@ -260,7 +262,7 @@ fun CreateRoomDialog(
                     Icon(
                         imageVector = Icons.Default.Info,
                         contentDescription = null,
-                        tint = ClayPrimary,
+                        tint = ClayAccentText,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(10.dp))
@@ -308,14 +310,14 @@ fun CreateRoomDialog(
                 ) {
                     if (isCreating) {
                         CircularProgressIndicator(
-                            color = Color.White,
+                            color = ClayOnPrimary,
                             modifier = Modifier.size(22.dp),
                             strokeWidth = 2.5.dp
                         )
                     } else {
                         Text(
                             text = "Create Room",
-                            color = Color.White,
+                            color = ClayOnPrimary,
                             fontSize = 16.sp,
                             fontFamily = FontFamily.SansSerif,
                             fontWeight = FontWeight.Bold
@@ -365,7 +367,7 @@ private fun ClayVisibilityCard(
                 gradient = if (isSelected) {
                     Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFF2EFFF)))
                 } else {
-                    Brush.verticalGradient(listOf(Color(0xFFF9F8FD), Color(0xFFEDEBF5)))
+                    Brush.verticalGradient(listOf(Color(0xFFFAF9FC), Color(0xFFEAE6F4)))
                 }
             )
             .clickable(
@@ -388,14 +390,14 @@ private fun ClayVisibilityCard(
                         .clayCircle(
                             elevation = 3.dp,
                             gradient = if (isSelected) ClayPrimaryGradient else ClayCardGradient,
-                            shadowColor = if (isSelected) Color(0x407A96FE) else Color(0x208488A6)
+                            shadowColor = if (isSelected) Color(0x40C99D54) else Color(0x209691B1)
                         ),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = if (isSelected) Color.White else ClaySecondaryLabel,
+                        tint = if (isSelected) ClayOnPrimary else ClaySecondaryLabel,
                         modifier = Modifier.size(18.dp)
                     )
                 }

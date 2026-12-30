@@ -1,5 +1,7 @@
 package com.samhith.aurio.ui.auth
 
+import com.samhith.aurio.ui.theme.ClayOnPrimary
+import com.samhith.aurio.ui.theme.ClayAccentText
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -117,7 +119,7 @@ fun AurioTextField(
                 Icon(
                     imageVector = leadingIcon,
                     contentDescription = null,
-                    tint = if (isFocused) ClayPrimary else ClaySecondaryLabel,
+                    tint = if (isFocused) ClayAccentText else ClaySecondaryLabel,
                     modifier = Modifier.size(20.dp)
                 )
                 Spacer(modifier = Modifier.width(12.dp))
@@ -252,7 +254,7 @@ fun AurioGradientButton(
         ) {
             Text(
                 text = text,
-                color = Color.White,
+                color = ClayOnPrimary,
                 fontSize = 16.sp,
                 fontFamily = AurioFontFamily,
                 fontWeight = FontWeight.Bold,
@@ -264,7 +266,7 @@ fun AurioGradientButton(
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = ClayOnPrimary,
                     modifier = Modifier.size(18.dp)
                 )
             }

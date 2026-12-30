@@ -1,5 +1,9 @@
 package com.samhith.aurio.ui.listentogether
 
+import com.samhith.aurio.ui.theme.ClayError
+import com.samhith.aurio.ui.theme.ClayMintDark
+import com.samhith.aurio.ui.theme.ClayOnPrimary
+import com.samhith.aurio.ui.theme.ClayAccentText
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -159,7 +163,7 @@ fun JoinRoomDialog(
                     Text(
                         text = buildAnnotatedString {
                             withStyle(SpanStyle(color = ClayLabel)) { append("Join a ") }
-                            withStyle(SpanStyle(color = ClayPrimary)) { append("Room") }
+                            withStyle(SpanStyle(color = ClayAccentText)) { append("Room") }
                         },
                         fontSize = 24.sp,
                         fontFamily = FontFamily.SansSerif,
@@ -219,8 +223,8 @@ fun JoinRoomDialog(
                             val char = code.getOrNull(index)?.toString() ?: ""
                             val isActive = index == code.length && validationState == ValidationState.Idle
                             val borderColor = when {
-                                validationState == ValidationState.Success -> ClayMint
-                                validationState == ValidationState.Error -> ClayPeach
+                                validationState == ValidationState.Success -> ClayPrimary
+                                validationState == ValidationState.Error -> ClayError
                                 isActive -> ClayPrimary
                                 char.isNotEmpty() -> ClayPrimary.copy(alpha = 0.6f)
                                 else -> Color.Transparent
@@ -287,13 +291,13 @@ fun JoinRoomDialog(
                         Icon(
                             imageVector = if (validationState == ValidationState.Success) Icons.Default.Check else Icons.Default.Close,
                             contentDescription = null,
-                            tint = if (validationState == ValidationState.Success) ClayMint else ClayPeach,
+                            tint = if (validationState == ValidationState.Success) ClayMintDark else ClayError,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = if (validationState == ValidationState.Success) "Room found! Joining..." else "Invalid code. Try again.",
-                            color = if (validationState == ValidationState.Success) ClayMint else ClayPeach,
+                            color = if (validationState == ValidationState.Success) ClayMintDark else ClayError,
                             fontSize = 13.sp,
                             fontFamily = FontFamily.SansSerif,
                             fontWeight = FontWeight.SemiBold
@@ -322,7 +326,7 @@ fun JoinRoomDialog(
                 ) {
                     Text(
                         text = "Join Room",
-                        color = if (code.length == 4) Color.White else ClaySecondaryLabel,
+                        color = if (code.length == 4) ClayOnPrimary else ClaySecondaryLabel,
                         fontSize = 16.sp,
                         fontFamily = FontFamily.SansSerif,
                         fontWeight = FontWeight.Bold

@@ -1,5 +1,6 @@
 package com.samhith.aurio.ui.components
 
+import com.samhith.aurio.ui.theme.ClayOnPrimary
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -218,13 +219,13 @@ fun VoiceEnrollmentDialog(
                                 Icon(
                                     imageVector = Icons.Default.Check,
                                     contentDescription = "Step Complete",
-                                    tint = Color.White,
+                                    tint = ClayOnPrimary,
                                     modifier = Modifier.size(16.dp)
                                 )
                             } else {
                                 Text(
                                     text = "$stepIndex",
-                                    color = if (isCurrent) Color.White else ClaySecondaryLabel,
+                                    color = if (isCurrent) ClayOnPrimary else ClaySecondaryLabel,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -252,7 +253,7 @@ fun VoiceEnrollmentDialog(
                     Icon(
                         imageVector = if (currentStep == 4) Icons.Default.Check else Icons.Default.Mic,
                         contentDescription = "Microphone",
-                        tint = Color.White,
+                        tint = ClayOnPrimary,
                         modifier = Modifier.size(44.dp)
                     )
                 }
@@ -304,7 +305,7 @@ fun VoiceEnrollmentDialog(
                     ) {
                         Text(
                             text = "Start Listening Hands-Free",
-                            color = Color.White,
+                            color = ClayOnPrimary,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.SansSerif

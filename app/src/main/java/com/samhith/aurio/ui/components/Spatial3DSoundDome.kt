@@ -206,7 +206,7 @@ fun Spatial3DSoundDome(
                 soundSources.add(
                     SoundSource3D(
                         point = project3D(ax, ay, az),
-                        color = Color(0xFF6B88FE).copy(alpha = 0.65f),
+                        color = Color(0xFFC99D54).copy(alpha = 0.65f),
                         radius = domeRadius * 0.10f,
                         glow = frame.beatGlow,
                         label = "Air"

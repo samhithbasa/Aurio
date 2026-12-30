@@ -1,5 +1,6 @@
 package com.samhith.aurio.ui.auth
 
+import com.samhith.aurio.ui.theme.ClayAccentText
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -199,7 +200,7 @@ fun LoginForm(
 
             Text(
                 text = "Forgot Password?",
-                color = ClayPrimary,
+                color = ClayAccentText,
                 fontSize = 13.sp,
                 fontFamily = AurioFontFamily,
                 fontWeight = FontWeight.Medium,
@@ -245,7 +246,7 @@ fun LoginForm(
             )
             Text(
                 text = "Sign Up",
-                color = ClayPrimary,
+                color = ClayAccentText,
                 fontSize = 13.sp,
                 fontFamily = AurioFontFamily,
                 fontWeight = FontWeight.Bold,

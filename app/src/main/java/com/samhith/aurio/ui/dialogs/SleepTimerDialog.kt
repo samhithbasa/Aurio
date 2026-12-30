@@ -1,5 +1,6 @@
 package com.samhith.aurio.ui.dialogs
 
+import com.samhith.aurio.ui.theme.ClayAccentText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -100,7 +101,7 @@ fun SleepTimerDialog(
                             Icon(
                                 imageVector = Icons.Default.Bedtime,
                                 contentDescription = "Sleep Timer",
-                                tint = ClayPrimary,
+                                tint = ClayAccentText,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -153,7 +154,7 @@ fun SleepTimerDialog(
                     ) {
                         Text(
                             text = label,
-                            color = if (isSelected) ClayPrimary else ClayLabel,
+                            color = if (isSelected) ClayAccentText else ClayLabel,
                             fontSize = 14.5.sp,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                             fontFamily = FontFamily.SansSerif
@@ -163,7 +164,7 @@ fun SleepTimerDialog(
                             Icon(
                                 imageVector = Icons.Default.Check,
                                 contentDescription = "Selected",
-                                tint = ClayPrimary,
+                                tint = ClayAccentText,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -190,7 +191,7 @@ fun SleepTimerDialog(
                     ) {
                         Text(
                             text = "Turn Off Timer",
-                            color = ClayPrimary,
+                            color = ClayAccentText,
                             fontSize = 14.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             fontFamily = FontFamily.SansSerif

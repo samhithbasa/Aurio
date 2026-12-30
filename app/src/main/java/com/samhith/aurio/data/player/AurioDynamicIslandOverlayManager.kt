@@ -116,7 +116,7 @@ class AurioDynamicIslandOverlayManager private constructor(private val context: 
     private val BORDER_COLOR = Color.parseColor("#1F1F24")
     private val TEXT_PRIMARY = Color.WHITE
     private val TEXT_SECONDARY = Color.parseColor("#8E8E93")
-    private val SILVER_ACCENT = Color.parseColor("#E0E0E0")
+    private val SILVER_ACCENT = Color.parseColor("#D4A95A")
 
     companion object {
         @Volatile
@@ -520,7 +520,7 @@ class AurioDynamicIslandOverlayManager private constructor(private val context: 
                 ).apply {
                     marginStart = (5 * density).toInt()
                 }
-                setTextColor(Color.parseColor("#4CAF50"))
+                setTextColor(Color.parseColor("#E4BD70"))
                 textSize = 10f
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
                 text = "0:00"
@@ -1209,8 +1209,8 @@ class AurioDynamicIslandOverlayManager private constructor(private val context: 
         private val barCount = 4
 
         private val gradientColors = intArrayOf(
-            Color.parseColor("#FFA000"), // Amber
-            Color.parseColor("#FF5722")  // Deep Orange
+            Color.parseColor("#E4BD70"), // Bright gold
+            Color.parseColor("#AF8756")  // Deep gold
         )
 
         fun start() {

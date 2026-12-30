@@ -1,5 +1,7 @@
 package com.samhith.aurio.ui.library
 
+import com.samhith.aurio.ui.theme.ClayOnPrimary
+import com.samhith.aurio.ui.theme.ClayAccentText
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.widget.Toast
@@ -150,7 +152,7 @@ fun ImportOwnSongDialog(
                             Icon(
                                 imageVector = Icons.Default.UploadFile,
                                 contentDescription = null,
-                                tint = Color.White,
+                                tint = ClayOnPrimary,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -249,7 +251,7 @@ fun ImportOwnSongDialog(
                     Icon(
                         imageVector = if (selectedAudioUri != null) Icons.Default.CheckCircle else Icons.Default.Audiotrack,
                         contentDescription = null,
-                        tint = if (selectedAudioUri != null) ClayPrimary else ClaySecondaryLabel,
+                        tint = if (selectedAudioUri != null) ClayAccentText else ClaySecondaryLabel,
                         modifier = Modifier.size(22.dp)
                     )
                     Spacer(modifier = Modifier.width(12.dp))
@@ -263,7 +265,7 @@ fun ImportOwnSongDialog(
                         )
                         Text(
                             text = if (audioFileName.isNotBlank()) audioFileName else "Tap to choose .mp3, .wav, .m4a, .aac",
-                            color = if (selectedAudioUri != null) ClayPrimary else ClaySecondaryLabel,
+                            color = if (selectedAudioUri != null) ClayAccentText else ClaySecondaryLabel,
                             fontSize = 11.5.sp,
                             fontFamily = FontFamily.SansSerif,
                             maxLines = 1,
@@ -312,7 +314,7 @@ fun ImportOwnSongDialog(
                             Icon(
                                 imageVector = Icons.Default.Image,
                                 contentDescription = null,
-                                tint = ClayPrimary,
+                                tint = ClayAccentText,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -389,7 +391,7 @@ fun ImportOwnSongDialog(
                 ) {
                     if (isImporting) {
                         CircularProgressIndicator(
-                            color = Color.White,
+                            color = ClayOnPrimary,
                             modifier = Modifier.size(22.dp),
                             strokeWidth = 2.5.dp
                         )
@@ -398,13 +400,13 @@ fun ImportOwnSongDialog(
                             Icon(
                                 imageVector = Icons.Default.UploadFile,
                                 contentDescription = null,
-                                tint = if (songTitle.isNotBlank() && selectedAudioUri != null) Color.White else ClaySecondaryLabel,
+                                tint = if (songTitle.isNotBlank() && selectedAudioUri != null) ClayOnPrimary else ClaySecondaryLabel,
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = "Import to Downloads",
-                                color = if (songTitle.isNotBlank() && selectedAudioUri != null) Color.White else ClaySecondaryLabel,
+                                color = if (songTitle.isNotBlank() && selectedAudioUri != null) ClayOnPrimary else ClaySecondaryLabel,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = FontFamily.SansSerif

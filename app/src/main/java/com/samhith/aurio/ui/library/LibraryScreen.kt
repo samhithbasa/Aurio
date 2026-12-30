@@ -1,5 +1,6 @@
 package com.samhith.aurio.ui.library
 
+import androidx.compose.foundation.layout.navigationBarsPadding
 import android.content.Intent
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -73,8 +74,8 @@ import com.samhith.aurio.data.library.LibraryRepository
 import com.samhith.aurio.data.library.PlaylistData
 import com.samhith.aurio.data.player.AudioPlayerManager
 import com.samhith.aurio.ui.auth.aurioGlow
-import com.samhith.aurio.ui.components.CurvedBottomNavBar
-import com.samhith.aurio.ui.components.HomeTab
+import com.samhith.aurio.ui.components.BottomNavBarSpace
+import com.samhith.aurio.ui.components.bottomFade
 import com.samhith.aurio.ui.components.MiniPlayer
 import com.samhith.aurio.ui.home.ArtistProfile
 import com.samhith.aurio.ui.theme.*
@@ -96,8 +97,6 @@ fun LibraryScreen(
     onLikedSongsClick: () -> Unit = {},
     onDownloadsClick: () -> Unit = {},
     onPlaylistsSeeAllClick: () -> Unit = {},
-    onHomeClick: () -> Unit = {},
-    onListenTogetherClick: () -> Unit = {},
     onOpenFullPlayer: () -> Unit = {},
     onArtistClick: (ArtistProfile) -> Unit = {},
     onProfileClick: () -> Unit = {},
@@ -161,7 +160,7 @@ fun LibraryScreen(
                             withStyle(SpanStyle(fontWeight = FontWeight.Light, color = ClayLabel)) {
                                 append("Your ")
                             }
-                            withStyle(SpanStyle(fontWeight = FontWeight.ExtraBold, color = ClayPrimary)) {
+                            withStyle(SpanStyle(fontWeight = FontWeight.ExtraBold, color = ClayAccentText)) {
                                 append("Library")
                             }
                         },
@@ -200,7 +199,7 @@ fun LibraryScreen(
                     } else if (!user?.displayName.isNullOrBlank()) {
                         Text(
                             text = user?.displayName!!.take(1).uppercase(),
-                            color = ClayPrimary,
+                            color = ClayAccentText,
                             fontSize = 17.sp,
                             fontFamily = FontFamily.SansSerif,
                             fontWeight = FontWeight.Bold
@@ -209,7 +208,7 @@ fun LibraryScreen(
                         Icon(
                             imageVector = Icons.Default.Person,
                             contentDescription = "Profile",
-                            tint = ClayPrimary,
+                            tint = ClayAccentText,
                             modifier = Modifier.size(22.dp)
                         )
                     }
@@ -365,7 +364,7 @@ fun LibraryScreen(
                         Icon(
                             Icons.Default.MusicNote,
                             contentDescription = "Import",
-                            tint = Color.White,
+                            tint = ClayOnPrimary,
                             modifier = Modifier.size(24.dp)
                         )
                     }
@@ -392,7 +391,7 @@ fun LibraryScreen(
                     ) {
                         Text(
                             "Import",
-                            color = Color.White,
+                            color = ClayOnPrimary,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.SansSerif
@@ -434,6 +433,7 @@ fun LibraryScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)
+                .bottomFade()
         ) {
             val activeSong = currentSong
             MiniPlayer(
@@ -447,20 +447,10 @@ fun LibraryScreen(
                 onNextClick = { playerManager.playNext() },
                 onPreviousClick = { playerManager.playPrevious(forcePreviousTrack = true) },
                 onCardClick = onOpenFullPlayer,
-                modifier = Modifier.padding(bottom = 12.dp)
+                modifier = Modifier.padding(bottom = 4.dp)
             )
 
-            CurvedBottomNavBar(
-                selectedTab = HomeTab.LIBRARY,
-                onTabSelected = {
-                    when (it) {
-                        HomeTab.HOME -> onHomeClick()
-                        HomeTab.LISTEN_TOGETHER -> onListenTogetherClick()
-                        HomeTab.LIBRARY -> { /* Already on Library */ }
-                        HomeTab.PROFILE -> onProfileClick()
-                    }
-                }
-            )
+            Spacer(modifier = Modifier.navigationBarsPadding().height(BottomNavBarSpace))
         }
 
         // ═══ Spotify Import Dialog ════════════════════════════════
@@ -590,7 +580,7 @@ private fun SectionHeader(
                 ) {
                     Text(
                         "$count",
-                        color = Color.White,
+                        color = ClayOnPrimary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.SansSerif
@@ -609,7 +599,7 @@ private fun SectionHeader(
         ) {
             Text(
                 "See All",
-                color = ClayPrimary,
+                color = ClayAccentText,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 fontFamily = FontFamily.SansSerif
@@ -617,7 +607,7 @@ private fun SectionHeader(
             Icon(
                 Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = "See All",
-                tint = ClayPrimary,
+                tint = ClayAccentText,
                 modifier = Modifier.size(18.dp)
             )
         }
@@ -663,7 +653,7 @@ private fun PlaylistCard(
                 Icon(
                     if (playlist.isSpotifyImport) Icons.AutoMirrored.Filled.PlaylistAdd else Icons.Default.LibraryMusic,
                     contentDescription = playlist.name,
-                    tint = ClayPrimary,
+                    tint = ClayAccentText,
                     modifier = Modifier.size(36.dp)
                 )
             }

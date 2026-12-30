@@ -1,5 +1,7 @@
 package com.samhith.aurio.ui.listentogether
 
+import com.samhith.aurio.ui.theme.ClayOnPrimary
+import com.samhith.aurio.ui.theme.ClayAccentText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -135,7 +137,7 @@ fun RoomChatDialog(
                         )
                         Text(
                             text = roomName,
-                            color = ClayPrimary,
+                            color = ClayAccentText,
                             fontSize = 12.sp,
                             fontFamily = FontFamily.SansSerif,
                             maxLines = 1,
@@ -267,7 +269,7 @@ fun RoomChatDialog(
                                             ) {
                                                 Text(
                                                     text = msg.senderName.firstOrNull()?.uppercase() ?: "?",
-                                                    color = ClayPrimary,
+                                                    color = ClayAccentText,
                                                     fontSize = 12.sp,
                                                     fontWeight = FontWeight.Bold
                                                 )
@@ -306,7 +308,7 @@ fun RoomChatDialog(
                                             ) {
                                                 Text(
                                                     text = msg.text,
-                                                    color = if (isSelf) Color.White else ClayLabel,
+                                                    color = if (isSelf) ClayOnPrimary else ClayLabel,
                                                     fontSize = 13.sp,
                                                     fontFamily = FontFamily.SansSerif
                                                 )
@@ -358,7 +360,7 @@ fun RoomChatDialog(
                     Icon(
                         imageVector = Icons.Default.EmojiEmotions,
                         contentDescription = null,
-                        tint = ClayPrimary,
+                        tint = ClayAccentText,
                         modifier = Modifier.size(20.dp)
                     )
 
@@ -405,7 +407,7 @@ fun RoomChatDialog(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.Send,
                             contentDescription = "Send",
-                            tint = Color.White,
+                            tint = ClayOnPrimary,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -460,7 +462,7 @@ private fun SongRequestCardBubble(
                 ) {
                     Text(
                         text = senderName.firstOrNull()?.uppercase() ?: "?",
-                        color = ClayPrimary,
+                        color = ClayAccentText,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -492,14 +494,14 @@ private fun SongRequestCardBubble(
                             else
                                 Icons.AutoMirrored.Filled.QueueMusic,
                             contentDescription = null,
-                            tint = ClayPrimary,
+                            tint = ClayAccentText,
                             modifier = Modifier.size(12.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = if (songRequest.requestType == SongRequestType.PLAY_NEXT)
                                 "Play Next" else "Add to Queue",
-                            color = ClayPrimary,
+                            color = ClayAccentText,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.SemiBold,
                             fontFamily = FontFamily.SansSerif
@@ -534,7 +536,7 @@ private fun SongRequestCardBubble(
                                 Icon(
                                     imageVector = Icons.Default.MusicNote,
                                     contentDescription = null,
-                                    tint = ClayPrimary,
+                                    tint = ClayAccentText,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -624,13 +626,13 @@ private fun SongRequestCardBubble(
                                         Icon(
                                             imageVector = Icons.Default.Check,
                                             contentDescription = "Accept",
-                                            tint = Color.White,
+                                            tint = ClayOnPrimary,
                                             modifier = Modifier.size(14.dp)
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Text(
                                             text = "Accept",
-                                            color = Color.White,
+                                            color = ClayOnPrimary,
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold,
                                             fontFamily = FontFamily.SansSerif
@@ -647,7 +649,7 @@ private fun SongRequestCardBubble(
                                 ) {
                                     Text(
                                         text = "⏳ Waiting for host...",
-                                        color = Color(0xFFD4A574),
+                                        color = Color(0xFF8A6535),
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Medium,
                                         fontFamily = FontFamily.SansSerif
@@ -680,7 +682,7 @@ private fun SongRequestCardBubble(
                             ) {
                                 Text(
                                     text = "❌ Declined",
-                                    color = ClayPrimary,
+                                    color = ClayAccentText,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     fontFamily = FontFamily.SansSerif

@@ -1,5 +1,7 @@
 package com.samhith.aurio.ui.profile
 
+import com.samhith.aurio.ui.theme.ClayOnPrimary
+import com.samhith.aurio.ui.theme.ClayAccentText
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -262,7 +264,7 @@ fun EditProfileDialog(
                         Icon(
                             imageVector = Icons.Default.CameraAlt,
                             contentDescription = "Change Photo",
-                            tint = Color.White,
+                            tint = ClayOnPrimary,
                             modifier = Modifier.size(15.dp)
                         )
                     }
@@ -352,14 +354,14 @@ fun EditProfileDialog(
                     ) {
                         if (isSaving) {
                             CircularProgressIndicator(
-                                color = Color.White,
+                                color = ClayOnPrimary,
                                 modifier = Modifier.size(22.dp),
                                 strokeWidth = 2.dp
                             )
                         } else {
                             Text(
                                 text = "Save Changes",
-                                color = Color.White,
+                                color = ClayOnPrimary,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -469,7 +471,7 @@ fun AccountInfoDialog(
                                 Icon(
                                     imageVector = Icons.Default.Shield,
                                     contentDescription = "Tier",
-                                    tint = ClayPrimary,
+                                    tint = ClayAccentText,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
@@ -496,7 +498,7 @@ fun AccountInfoDialog(
                         ) {
                             Text(
                                 text = "ACTIVE",
-                                color = Color.White,
+                                color = ClayOnPrimary,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.ExtraBold
                             )
@@ -662,7 +664,7 @@ fun PrivacySocialDialog(
                 ) {
                     Text(
                         text = "Done",
-                        color = Color.White,
+                        color = ClayOnPrimary,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -727,7 +729,7 @@ fun AppFeaturesDialog(
                         )
                         Text(
                             text = "What you can do with it",
-                            color = ClayPrimary,
+                            color = ClayAccentText,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -794,7 +796,7 @@ fun AppFeaturesDialog(
                 ) {
                     Text(
                         text = "Got It!",
-                        color = Color.White,
+                        color = ClayOnPrimary,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -987,7 +989,7 @@ fun AppSettingsDialog(
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text(
                                         text = name,
-                                        color = if (isSelected) ClayPrimary else ClayLabel,
+                                        color = if (isSelected) ClayAccentText else ClayLabel,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -1016,14 +1018,14 @@ fun AppSettingsDialog(
                     ) {
                         Text(
                             text = "Test Hey Melo on this phone",
-                            color = ClayPrimary,
+                            color = ClayAccentText,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Icon(
                             imageVector = Icons.Default.Mic,
                             contentDescription = null,
-                            tint = ClayPrimary,
+                            tint = ClayAccentText,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -1119,7 +1121,7 @@ fun AppSettingsDialog(
                     ) {
                         Text(
                             text = "Clear Cache",
-                            color = ClayPrimary,
+                            color = ClayAccentText,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -1138,7 +1140,7 @@ fun AppSettingsDialog(
                 ) {
                     Text(
                         text = "Close",
-                        color = Color.White,
+                        color = ClayOnPrimary,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -1217,7 +1219,7 @@ fun HelpSupportDialog(
                         )
                         Text(
                             text = "We're here to help you enjoy your music",
-                            color = ClayPrimary,
+                            color = ClayAccentText,
                             fontSize = 12.sp
                         )
                     }
@@ -1254,7 +1256,7 @@ fun HelpSupportDialog(
                             Icon(
                                 imageVector = Icons.Default.MailOutline,
                                 contentDescription = "Email",
-                                tint = ClayPrimary,
+                                tint = ClayAccentText,
                                 modifier = Modifier.size(22.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
@@ -1288,7 +1290,7 @@ fun HelpSupportDialog(
                         ) {
                             Text(
                                 text = supportEmail,
-                                color = ClayPrimary,
+                                color = ClayAccentText,
                                 fontSize = 13.5.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -1335,13 +1337,13 @@ fun HelpSupportDialog(
                                 Icon(
                                     imageVector = Icons.Default.Send,
                                     contentDescription = "Send",
-                                    tint = Color.White,
+                                    tint = ClayOnPrimary,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = "Send Email Now",
-                                    color = Color.White,
+                                    color = ClayOnPrimary,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -1502,7 +1504,7 @@ fun TermsPrivacyDialog(
 private fun SectionHeader(title: String) {
     Text(
         text = title,
-        color = ClayPrimary,
+        color = ClayAccentText,
         fontSize = 11.5.sp,
         fontWeight = FontWeight.ExtraBold,
         letterSpacing = 1.sp,
@@ -1549,12 +1551,12 @@ private fun ProfileInputField(
                 Icon(
                     imageVector = icon,
                     contentDescription = label,
-                    tint = ClayPrimary,
+                    tint = ClayAccentText,
                     modifier = Modifier.size(18.dp)
                 )
             },
             prefix = if (prefix.isNotBlank()) {
-                { Text(text = prefix, color = ClayPrimary, fontWeight = FontWeight.Bold) }
+                { Text(text = prefix, color = ClayAccentText, fontWeight = FontWeight.Bold) }
             } else null,
             singleLine = singleLine,
             maxLines = maxLines,
@@ -1605,7 +1607,7 @@ private fun AccountDetailRow(
                     Icon(
                         imageVector = Icons.Default.ContentCopy,
                         contentDescription = "Copy",
-                        tint = ClayPrimary,
+                        tint = ClayAccentText,
                         modifier = Modifier.size(14.dp)
                     )
                 }
@@ -1637,7 +1639,7 @@ private fun PrivacyToggleRow(
             Icon(
                 imageVector = icon,
                 contentDescription = title,
-                tint = ClayPrimary,
+                tint = ClayAccentText,
                 modifier = Modifier.size(20.dp)
             )
             Spacer(modifier = Modifier.width(12.dp))
@@ -1690,7 +1692,7 @@ private fun FeatureComparisonCard(
                 Icon(
                     imageVector = icon,
                     contentDescription = title,
-                    tint = ClayPrimary,
+                    tint = ClayAccentText,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
@@ -1747,7 +1749,7 @@ private fun FaqAccordionItem(
             Icon(
                 imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                 contentDescription = "Expand",
-                tint = ClayPrimary,
+                tint = ClayAccentText,
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -1823,7 +1825,7 @@ private fun ChoiceRow(label: String, isSelected: Boolean, onClick: () -> Unit) {
             Icon(
                 imageVector = Icons.Default.Check,
                 contentDescription = "Selected",
-                tint = ClayPrimary,
+                tint = ClayAccentText,
                 modifier = Modifier.size(18.dp)
             )
         }

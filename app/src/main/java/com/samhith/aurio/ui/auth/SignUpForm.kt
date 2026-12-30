@@ -1,5 +1,6 @@
 package com.samhith.aurio.ui.auth
 
+import com.samhith.aurio.ui.theme.ClayAccentText
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -213,7 +214,7 @@ fun SignUpForm(
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = errorMessage!!,
-                color = androidx.compose.ui.graphics.Color(0xFFC62F3E),
+                color = androidx.compose.ui.graphics.Color(0xFFC0392B),
                 fontSize = 12.sp,
                 fontFamily = AurioFontFamily,
                 modifier = Modifier.fillMaxWidth()
@@ -271,7 +272,7 @@ fun SignUpForm(
             )
             Text(
                 text = "Log In",
-                color = ClayPrimary,
+                color = ClayAccentText,
                 fontSize = 13.sp,
                 fontFamily = AurioFontFamily,
                 fontWeight = FontWeight.Bold,

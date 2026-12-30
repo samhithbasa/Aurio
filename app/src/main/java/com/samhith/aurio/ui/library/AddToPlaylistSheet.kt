@@ -1,5 +1,7 @@
 package com.samhith.aurio.ui.library
 
+import com.samhith.aurio.ui.theme.ClayOnPrimary
+import com.samhith.aurio.ui.theme.ClayAccentText
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -171,7 +173,7 @@ fun AddToPlaylistSheet(
                         Icon(
                             imageVector = Icons.Default.MusicNote,
                             contentDescription = null,
-                            tint = ClayPrimary,
+                            tint = ClayAccentText,
                             modifier = Modifier.size(22.dp)
                         )
                     }
@@ -224,7 +226,7 @@ fun AddToPlaylistSheet(
                         Icon(
                             imageVector = Icons.Default.Add,
                             contentDescription = "New Playlist",
-                            tint = Color.White,
+                            tint = ClayOnPrimary,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -248,7 +250,7 @@ fun AddToPlaylistSheet(
                 ) {
                     Text(
                         text = "New Playlist",
-                        color = ClayPrimary,
+                        color = ClayAccentText,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.SansSerif
@@ -312,7 +314,7 @@ fun AddToPlaylistSheet(
                         ) {
                             Text(
                                 text = "Create & Add",
-                                color = Color.White,
+                                color = ClayOnPrimary,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = FontFamily.SansSerif
@@ -411,7 +413,7 @@ private fun PlaylistItemRow(
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.QueueMusic,
                     contentDescription = null,
-                    tint = ClayPrimary,
+                    tint = ClayAccentText,
                     modifier = Modifier.size(22.dp)
                 )
             }
@@ -448,13 +450,13 @@ private fun PlaylistItemRow(
                     Icon(
                         imageVector = Icons.Default.Check,
                         contentDescription = "Added",
-                        tint = ClayPrimary,
+                        tint = ClayAccentText,
                         modifier = Modifier.size(12.dp)
                     )
                     Spacer(modifier = Modifier.width(3.dp))
                     Text(
                         text = "Added",
-                        color = ClayPrimary,
+                        color = ClayAccentText,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.SansSerif
@@ -472,7 +474,7 @@ private fun PlaylistItemRow(
                 Icon(
                     imageVector = Icons.Default.Add,
                     contentDescription = "Add",
-                    tint = ClayPrimary,
+                    tint = ClayAccentText,
                     modifier = Modifier.size(16.dp)
                 )
             }

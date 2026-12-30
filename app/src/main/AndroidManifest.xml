@@ -33,6 +33,7 @@
         android:theme="@style/Theme.Aurio">
         <activity
             android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden"
             android:exported="true"
             android:theme="@style/Theme.Aurio">
             <intent-filter>

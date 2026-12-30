@@ -38,8 +38,8 @@ fun Modifier.clayCard(
     .shadow(
         elevation = elevation,
         shape = RoundedCornerShape(cornerRadius),
-        spotColor = Color(0x20556080),
-        ambientColor = Color(0x103E4460)
+        spotColor = Color(0x209691B1),
+        ambientColor = Color(0x10504B66)
     )
     .clip(RoundedCornerShape(cornerRadius))
     .background(backgroundColor?.let { Brush.linearGradient(listOf(it, it)) } ?: gradient)
@@ -49,7 +49,7 @@ fun Modifier.clayCard(
             colors = listOf(
                 Color.White.copy(alpha = 0.88f * borderAlpha),
                 Color.White.copy(alpha = 0.40f * borderAlpha),
-                Color(0xFFC4BFE0).copy(alpha = 0.22f * borderAlpha)
+                Color(0xFFB3AEC2).copy(alpha = 0.22f * borderAlpha)
             ),
             start = Offset(0f, 0f),
             end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
@@ -115,7 +115,7 @@ fun Modifier.clayCircle(
     elevation: Dp = 5.dp,
     gradient: Brush = AppleGlassPillGradient,
     backgroundColor: Color? = null,
-    shadowColor: Color = Color(0x22556080)
+    shadowColor: Color = Color(0x229691B1)
 ): Modifier = this.appleGlassCircle(
     elevation = elevation,
     gradient = gradient,

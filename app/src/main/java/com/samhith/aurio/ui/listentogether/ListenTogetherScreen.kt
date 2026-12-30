@@ -1,5 +1,11 @@
 package com.samhith.aurio.ui.listentogether
 
+import androidx.compose.foundation.layout.navigationBarsPadding
+import com.samhith.aurio.ui.theme.ClayPeachDark
+import com.samhith.aurio.ui.theme.ClayOnPrimary
+import com.samhith.aurio.ui.theme.ClayMintDark
+import com.samhith.aurio.ui.theme.ClayLilacDark
+import com.samhith.aurio.ui.theme.ClayAccentText
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -76,8 +82,8 @@ import com.samhith.aurio.data.room.Room
 import com.samhith.aurio.data.room.RoomRepository
 import com.samhith.aurio.data.room.RoomSessionManager
 import com.samhith.aurio.ui.auth.aurioGlow
-import com.samhith.aurio.ui.components.CurvedBottomNavBar
-import com.samhith.aurio.ui.components.HomeTab
+import com.samhith.aurio.ui.components.BottomNavBarSpace
+import com.samhith.aurio.ui.components.bottomFade
 import com.samhith.aurio.ui.components.MiniPlayer
 import com.samhith.aurio.ui.theme.ClayBackground
 import com.samhith.aurio.ui.theme.ClayCard
@@ -110,9 +116,6 @@ fun ListenTogetherScreen(
     onRoomClick: (Room) -> Unit,
     onCreateRoom: (Room) -> Unit,
     onSeeAllPopularRooms: () -> Unit,
-    onHomeClick: () -> Unit,
-    onLibraryClick: () -> Unit = {},
-    onProfileClick: () -> Unit = {},
     onOpenFullPlayer: () -> Unit
 ) {
     val context = LocalContext.current
@@ -197,7 +200,7 @@ fun ListenTogetherScreen(
                     Text(
                         text = buildAnnotatedString {
                             withStyle(SpanStyle(color = ClayLabel)) { append("Listen ") }
-                            withStyle(SpanStyle(color = ClayPrimary)) { append("Together") }
+                            withStyle(SpanStyle(color = ClayAccentText)) { append("Together") }
                         },
                         fontSize = 22.sp,
                         fontFamily = FontFamily.SansSerif,
@@ -246,7 +249,7 @@ fun ListenTogetherScreen(
                         Icon(
                             imageVector = Icons.Default.Groups,
                             contentDescription = null,
-                            tint = ClayPrimary.copy(alpha = 0.7f),
+                            tint = ClayAccentText.copy(alpha = 0.7f),
                             modifier = Modifier.size(64.dp)
                         )
                     }
@@ -276,22 +279,22 @@ fun ListenTogetherScreen(
             ) {
                 FeatureIcon(
                     icon = Icons.Default.Groups,
-                    iconTint = ClayPrimary,
+                    iconTint = ClayAccentText,
                     label = "Listen\nwith Friends"
                 )
                 FeatureIcon(
                     icon = Icons.Default.Language,
-                    iconTint = ClayPeach,
+                    iconTint = ClayPeachDark,
                     label = "Near or\nFar"
                 )
                 FeatureIcon(
                     icon = Icons.Default.MusicNote,
-                    iconTint = ClayMint,
+                    iconTint = ClayMintDark,
                     label = "Real-time\nPlayback"
                 )
                 FeatureIcon(
                     icon = Icons.Default.Favorite,
-                    iconTint = ClayLilac,
+                    iconTint = ClayLilacDark,
                     label = "Share\nYour Vibe"
                 )
             }
@@ -358,13 +361,13 @@ fun ListenTogetherScreen(
                         Icon(
                             imageVector = Icons.Default.Add,
                             contentDescription = "Create Room",
-                            tint = Color.White,
+                            tint = ClayOnPrimary,
                             modifier = Modifier.size(15.dp)
                         )
                         Spacer(modifier = Modifier.width(5.dp))
                         Text(
                             text = "Create",
-                            color = Color.White,
+                            color = ClayOnPrimary,
                             fontSize = 12.sp,
                             fontFamily = FontFamily.SansSerif,
                             fontWeight = FontWeight.Bold
@@ -437,13 +440,13 @@ fun ListenTogetherScreen(
                             Icon(
                                 imageVector = Icons.Default.Add,
                                 contentDescription = null,
-                                tint = Color.White,
+                                tint = ClayOnPrimary,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = "Create Room",
-                                color = Color.White,
+                                color = ClayOnPrimary,
                                 fontSize = 13.sp,
                                 fontFamily = FontFamily.SansSerif,
                                 fontWeight = FontWeight.Bold
@@ -467,13 +470,13 @@ fun ListenTogetherScreen(
                             Icon(
                                 imageVector = Icons.Default.Groups,
                                 contentDescription = null,
-                                tint = ClayPrimary,
+                                tint = ClayAccentText,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = "Join with Code",
-                                color = ClayPrimary,
+                                color = ClayAccentText,
                                 fontSize = 13.sp,
                                 fontFamily = FontFamily.SansSerif,
                                 fontWeight = FontWeight.Bold
@@ -520,7 +523,7 @@ fun ListenTogetherScreen(
                 ) {
                     Text(
                         text = "See All",
-                        color = ClayPrimary,
+                        color = ClayAccentText,
                         fontSize = 14.sp,
                         fontFamily = FontFamily.SansSerif,
                         fontWeight = FontWeight.SemiBold
@@ -528,7 +531,7 @@ fun ListenTogetherScreen(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                         contentDescription = null,
-                        tint = ClayPrimary,
+                        tint = ClayAccentText,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -555,6 +558,7 @@ fun ListenTogetherScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)
+                .bottomFade()
         ) {
             MiniPlayer(
                 title = currentSong?.title ?: "Feel Every Beat",
@@ -567,20 +571,10 @@ fun ListenTogetherScreen(
                 onNextClick = { playerManager.playNext() },
                 onPreviousClick = { playerManager.playPrevious(forcePreviousTrack = true) },
                 onCardClick = onOpenFullPlayer,
-                modifier = Modifier.padding(bottom = 12.dp)
+                modifier = Modifier.padding(bottom = 4.dp)
             )
 
-            CurvedBottomNavBar(
-                selectedTab = HomeTab.LISTEN_TOGETHER,
-                onTabSelected = { tab ->
-                    when (tab) {
-                        HomeTab.HOME -> onHomeClick()
-                        HomeTab.LIBRARY -> onLibraryClick()
-                        HomeTab.PROFILE -> onProfileClick()
-                        else -> {}
-                    }
-                }
-            )
+            Spacer(modifier = Modifier.navigationBarsPadding().height(BottomNavBarSpace))
         }
 
         // ── Create Room Dialog ──
@@ -615,7 +609,7 @@ fun ListenTogetherScreen(
 @Composable
 private fun FeatureIcon(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
-    iconTint: Color = ClayPrimary,
+    iconTint: Color = ClayAccentText,
     label: String
 ) {
     Column(
@@ -678,7 +672,7 @@ private fun UserRoomCard(
                 Icon(
                     imageVector = Icons.Default.MusicNote,
                     contentDescription = null,
-                    tint = ClayPrimary,
+                    tint = ClayAccentText,
                     modifier = Modifier.size(22.dp)
                 )
             }
@@ -731,7 +725,7 @@ fun PopularRoomCard(
             Icon(
                 imageVector = Icons.Default.MusicNote,
                 contentDescription = null,
-                tint = ClayPrimary,
+                tint = ClayAccentText,
                 modifier = Modifier.size(26.dp)
             )
         }
@@ -802,13 +796,13 @@ fun PopularRoomCard(
             Icon(
                 imageVector = Icons.Default.Groups,
                 contentDescription = null,
-                tint = Color.White,
+                tint = ClayOnPrimary,
                 modifier = Modifier.size(14.dp)
             )
             Spacer(modifier = Modifier.width(4.dp))
             Text(
                 text = "Join",
-                color = Color.White,
+                color = ClayOnPrimary,
                 fontSize = 13.sp,
                 fontFamily = FontFamily.SansSerif,
                 fontWeight = FontWeight.Bold

@@ -214,7 +214,74 @@ class InnertubeClient private constructor() {
         val trimmed = query.trim()
         if (trimmed.isBlank()) return@withContext emptyList()
 
-        searchYoutubeInnerTube(trimmed, params = "EgWKAQIQAWoKEAkQBRAKEAMQBA==")
+        searchYoutubeVideos(trimmed).map { video ->
+            SongItem(
+                id = video.id,
+                title = video.title,
+                artist = video.channel,
+                durationSeconds = video.seconds,
+                durationText = if (video.seconds > 0) "%d:%02d".format(video.seconds / 60, video.seconds % 60) else "",
+                thumbnailUrl = "https://i.ytimg.com/vi/${video.id}/mqdefault.jpg"
+            )
+        }.ifEmpty { searchYoutubeInnerTube(trimmed, params = "EgWKAQIQAWoKEAkQBRAKEAMQBA==") }
+    }
+
+    /**
+     * YouTube's normal search. Unlike YouTube Music it also lists the videos of the Indian labels.
+     */
+    suspend fun searchYoutubeVideos(query: String): List<FoundVideo> = withContext(Dispatchers.IO) {
+        try {
+            val payload = JSONObject()
+                .put(
+                    "context", JSONObject().put(
+                        "client", JSONObject()
+                            .put("clientName", "WEB")
+                            .put("clientVersion", "2.20241126.01.00")
+                            .put("hl", "en")
+                            .put("gl", java.util.Locale.getDefault().country.takeIf { it.length == 2 } ?: "IN")
+                    )
+                )
+                .put("query", query)
+                .put("params", "EgIQAQ==") // videos only
+            val request = Request.Builder()
+                .url("https://www.youtube.com/youtubei/v1/search?prettyPrint=false")
+                .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
+                .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+                .header("Origin", "https://www.youtube.com")
+                .build()
+            val body = httpClient.newCall(request).execute().use { it.body?.string() } ?: return@withContext emptyList()
+            val videos = mutableListOf<FoundVideo>()
+            collectVideos(JSONObject(body), videos)
+            videos
+        } catch (e: Exception) {
+            Log.w(TAG, "Video search failed: ${e.message}")
+            emptyList()
+        }
+    }
+
+    /** The videos sit at different depths from one answer to the next, so the whole answer is walked. */
+    private fun collectVideos(node: Any?, into: MutableList<FoundVideo>) {
+        when (node) {
+            is JSONObject -> {
+                val video = node.optJSONObject("videoRenderer")
+                if (video == null) {
+                    node.keys().forEach { collectVideos(node.opt(it), into) }
+                } else {
+                    val length = video.optJSONObject("lengthText")?.optString("simpleText").orEmpty()
+                    into.add(
+                        FoundVideo(
+                            id = video.optString("videoId"),
+                            title = extractRunsText(video.optJSONObject("title")),
+                            channel = extractRunsText(video.optJSONObject("ownerText")),
+                            views = video.optJSONObject("viewCountText")?.optString("simpleText").orEmpty()
+                                .filter { it.isDigit() }.toLongOrNull() ?: 0L,
+                            seconds = length.split(":").fold(0L) { sum, part -> sum * 60 + (part.toLongOrNull() ?: 0L) }
+                        )
+                    )
+                }
+            }
+            is JSONArray -> for (i in 0 until node.length()) collectVideos(node.opt(i), into)
+        }
     }
 
     /**

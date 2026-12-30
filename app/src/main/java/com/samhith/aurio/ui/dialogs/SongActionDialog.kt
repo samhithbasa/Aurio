@@ -1,5 +1,6 @@
 package com.samhith.aurio.ui.dialogs
 
+import com.samhith.aurio.ui.theme.ClayAccentText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -131,7 +132,7 @@ fun SongActionDialog(
                             Icon(
                                 imageVector = Icons.Default.MusicNote,
                                 contentDescription = null,
-                                tint = ClayPrimary,
+                                tint = ClayAccentText,
                                 modifier = Modifier.size(26.dp)
                             )
                         }
@@ -170,7 +171,7 @@ fun SongActionDialog(
                     icon = Icons.Default.PlayArrow,
                     title = "Play Now",
                     subtitle = "Start playing this song immediately",
-                    accentColor = ClayPrimary,
+                    accentColor = ClayAccentText,
                     onClick = {
                         onPlayNow()
                         onDismiss()
@@ -182,7 +183,7 @@ fun SongActionDialog(
                     icon = Icons.AutoMirrored.Filled.QueueMusic,
                     title = if (activeRoom != null && !isHost) "Request Add to Queue" else "Add to Queue",
                     subtitle = if (activeRoom != null && !isHost) "Send request to room host" else "Add to the end of your playback queue",
-                    accentColor = ClayPrimary,
+                    accentColor = ClayAccentText,
                     onClick = {
                         if (activeRoom != null && !isHost) {
                             sessionManager.submitSongRequest(song, SongRequestType.ADD_TO_QUEUE)
@@ -200,7 +201,7 @@ fun SongActionDialog(
                     icon = Icons.Default.QueuePlayNext,
                     title = if (activeRoom != null && !isHost) "Request Play Next" else "Play Next",
                     subtitle = if (activeRoom != null && !isHost) "Send request to room host" else "Play immediately after current song",
-                    accentColor = ClayPrimary,
+                    accentColor = ClayAccentText,
                     onClick = {
                         if (activeRoom != null && !isHost) {
                             sessionManager.submitSongRequest(song, SongRequestType.PLAY_NEXT)
@@ -218,7 +219,7 @@ fun SongActionDialog(
                     icon = Icons.AutoMirrored.Filled.PlaylistAdd,
                     title = "Add to Playlist",
                     subtitle = "Save to your playlists or create new",
-                    accentColor = ClayPrimary,
+                    accentColor = ClayAccentText,
                     onClick = {
                         onDismiss()
                         onAddToPlaylist()
@@ -230,7 +231,7 @@ fun SongActionDialog(
                     icon = if (isLiked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                     title = if (isLiked) "Remove from Liked Songs" else "Save to Liked Songs",
                     subtitle = if (isLiked) "Remove from your favorites collection" else "Add to your favorites collection",
-                    accentColor = if (isLiked) ClayPeach else ClaySecondaryLabel,
+                    accentColor = if (isLiked) ClayAccentText else ClaySecondaryLabel,
                     onClick = {
                         onToggleLike()
                         onDismiss()

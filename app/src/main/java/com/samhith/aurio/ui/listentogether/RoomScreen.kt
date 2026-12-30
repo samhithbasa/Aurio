@@ -1,5 +1,8 @@
 package com.samhith.aurio.ui.listentogether
 
+import androidx.compose.foundation.layout.navigationBarsPadding
+import com.samhith.aurio.ui.theme.ClayOnPrimary
+import com.samhith.aurio.ui.theme.ClayAccentText
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.fadeIn
@@ -95,8 +98,8 @@ import com.samhith.aurio.data.room.RoomMessage
 import com.samhith.aurio.data.room.RoomParticipant
 import com.samhith.aurio.data.room.RoomSessionManager
 import com.samhith.aurio.ui.auth.aurioGlow
-import com.samhith.aurio.ui.components.CurvedBottomNavBar
-import com.samhith.aurio.ui.components.HomeTab
+import com.samhith.aurio.ui.components.BottomNavBarSpace
+import com.samhith.aurio.ui.components.bottomFade
 import com.samhith.aurio.ui.components.MiniPlayer
 import kotlin.math.roundToInt
 import com.samhith.aurio.ui.theme.ClayBackground
@@ -124,9 +127,6 @@ import com.samhith.aurio.ui.theme.ClayPrimaryGradient
 fun RoomScreen(
     room: Room,
     onBackClick: () -> Unit,
-    onHomeClick: () -> Unit,
-    onLibraryClick: () -> Unit = {},
-    onProfileClick: () -> Unit = {},
     onOpenFullPlayer: () -> Unit
 ) {
     val context = LocalContext.current
@@ -259,7 +259,7 @@ fun RoomScreen(
                         Icon(
                             imageVector = Icons.Default.MusicNote,
                             contentDescription = null,
-                            tint = ClayPrimary.copy(alpha = 0.5f),
+                            tint = ClayAccentText.copy(alpha = 0.5f),
                             modifier = Modifier.size(48.dp)
                         )
                     }
@@ -311,7 +311,7 @@ fun RoomScreen(
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = "${currentRoom.tagline} ❤\uFE0F",
-                    color = ClayPrimary,
+                    color = ClayAccentText,
                     fontSize = 13.sp,
                     fontFamily = FontFamily.SansSerif,
                     fontWeight = FontWeight.Medium
@@ -392,7 +392,7 @@ fun RoomScreen(
                         Icon(
                             imageVector = Icons.Default.MusicNote,
                             contentDescription = null,
-                            tint = ClayPrimary,
+                            tint = ClayAccentText,
                             modifier = Modifier.size(22.dp)
                         )
                         if (!currentSong?.thumbnailUrl.isNullOrBlank()) {
@@ -429,7 +429,7 @@ fun RoomScreen(
                     Icon(
                         imageVector = if (isLiked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                         contentDescription = if (isLiked) "Unlike" else "Like",
-                        tint = ClayPrimary,
+                        tint = ClayAccentText,
                         modifier = Modifier
                             .size(24.dp)
                             .clickable(
@@ -467,7 +467,7 @@ fun RoomScreen(
                 ) {
                     Text(
                         text = "See All",
-                        color = ClayPrimary,
+                        color = ClayAccentText,
                         fontSize = 13.sp,
                         fontFamily = FontFamily.SansSerif,
                         fontWeight = FontWeight.SemiBold
@@ -475,7 +475,7 @@ fun RoomScreen(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                         contentDescription = null,
-                        tint = ClayPrimary,
+                        tint = ClayAccentText,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -507,7 +507,7 @@ fun RoomScreen(
                             Icon(
                                 imageVector = Icons.Default.Add,
                                 contentDescription = "Add",
-                                tint = ClayPrimary,
+                                tint = ClayAccentText,
                                 modifier = Modifier.size(22.dp)
                             )
                         }
@@ -550,7 +550,7 @@ fun RoomScreen(
                     ) {
                         Text(
                             text = "${queue.size} songs",
-                            color = ClayPrimary,
+                            color = ClayAccentText,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                             fontFamily = FontFamily.SansSerif
@@ -627,14 +627,14 @@ fun RoomScreen(
                                 if (isCurrent && isPlaying) {
                                     Text(
                                         text = "▶",
-                                        color = ClayPrimary,
+                                        color = ClayAccentText,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold
                                     )
                                 } else {
                                     Text(
                                         text = "${idx + 1}",
-                                        color = if (isCurrent) ClayPrimary else ClaySecondaryLabel,
+                                        color = if (isCurrent) ClayAccentText else ClaySecondaryLabel,
                                         fontSize = 12.5.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         fontFamily = FontFamily.SansSerif
@@ -666,7 +666,7 @@ fun RoomScreen(
                                     Icon(
                                         imageVector = Icons.Default.MusicNote,
                                         contentDescription = null,
-                                        tint = ClayPrimary,
+                                        tint = ClayAccentText,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
@@ -678,7 +678,7 @@ fun RoomScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = song.title,
-                                    color = if (isCurrent) ClayPrimary else ClayLabel,
+                                    color = if (isCurrent) ClayAccentText else ClayLabel,
                                     fontSize = 14.sp,
                                     fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
                                     fontFamily = FontFamily.SansSerif,
@@ -708,6 +708,7 @@ fun RoomScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)
+                .bottomFade()
         ) {
             MiniPlayer(
                 title = currentSong?.title ?: "Feel Every Beat",
@@ -720,20 +721,10 @@ fun RoomScreen(
                 onNextClick = { playerManager.playNext() },
                 onPreviousClick = { playerManager.playPrevious(forcePreviousTrack = true) },
                 onCardClick = onOpenFullPlayer,
-                modifier = Modifier.padding(bottom = 12.dp)
+                modifier = Modifier.padding(bottom = 4.dp)
             )
 
-            CurvedBottomNavBar(
-                selectedTab = HomeTab.LISTEN_TOGETHER,
-                onTabSelected = { tab ->
-                    when (tab) {
-                        HomeTab.HOME -> onHomeClick()
-                        HomeTab.LIBRARY -> onLibraryClick()
-                        HomeTab.PROFILE -> onProfileClick()
-                        else -> {}
-                    }
-                }
-            )
+            Spacer(modifier = Modifier.navigationBarsPadding().height(BottomNavBarSpace))
         }
 
         // ── Draggable Floating Chat Icon ──
@@ -782,7 +773,7 @@ fun RoomScreen(
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.Chat,
                 contentDescription = "Chat",
-                tint = Color.White,
+                tint = ClayOnPrimary,
                 modifier = Modifier.size(24.dp)
             )
         }
@@ -831,7 +822,7 @@ fun RoomScreen(
                                 fontFamily = FontFamily.SansSerif,
                                 modifier = Modifier.weight(1f)
                             )
-                            if (person.isHost) Text(text = "Host", color = ClayPrimary, fontSize = 13.sp)
+                            if (person.isHost) Text(text = "Host", color = ClayAccentText, fontSize = 13.sp)
                         }
                     }
                 }
@@ -881,7 +872,7 @@ private fun RoomActionButton(
             Icon(
                 imageVector = icon,
                 contentDescription = label,
-                tint = ClayPrimary,
+                tint = ClayAccentText,
                 modifier = Modifier.size(22.dp)
             )
         }

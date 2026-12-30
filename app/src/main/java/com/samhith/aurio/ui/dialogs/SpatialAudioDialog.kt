@@ -1,5 +1,7 @@
 package com.samhith.aurio.ui.dialogs
 
+import com.samhith.aurio.ui.theme.ClayOnPrimary
+import com.samhith.aurio.ui.theme.ClayAccentText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -104,7 +106,7 @@ fun SpatialAudioDialog(
                     Icon(
                         imageVector = Icons.Default.SpatialAudio,
                         contentDescription = "Spatial Audio",
-                        tint = ClayPrimary,
+                        tint = ClayAccentText,
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -245,7 +247,7 @@ fun SpatialModeSelector(
             ) {
                 Text(
                     text = mode.displayName,
-                    color = if (isSelected) Color.White else ClaySecondaryLabel,
+                    color = if (isSelected) ClayOnPrimary else ClaySecondaryLabel,
                     fontSize = 14.sp,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                     fontFamily = FontFamily.SansSerif

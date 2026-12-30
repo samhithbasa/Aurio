@@ -1,5 +1,6 @@
 package com.samhith.aurio.ui.dialogs
 
+import com.samhith.aurio.ui.theme.ClayAccentText
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -129,7 +130,7 @@ fun MusicHapticsDialog(
                         Icon(
                             imageVector = Icons.Default.Vibration,
                             contentDescription = "Music Haptics",
-                            tint = ClayPrimary,
+                            tint = ClayAccentText,
                             modifier = Modifier.size(22.dp)
                         )
                     }
@@ -202,7 +203,7 @@ fun MusicHapticsDialog(
                             } else {
                                 "Turned off (saves battery)"
                             },
-                            color = if (isEnabled) ClayPrimary else ClaySecondaryLabel,
+                            color = if (isEnabled) ClayAccentText else ClaySecondaryLabel,
                             fontSize = 12.sp,
                             fontFamily = FontFamily.SansSerif
                         )
@@ -267,7 +268,7 @@ fun MusicHapticsDialog(
                                 Icon(
                                     imageVector = Icons.Default.GraphicEq,
                                     contentDescription = null,
-                                    tint = if (isBeatActive && isPlaying) ClayLabel else ClayPrimary.copy(alpha = 0.7f),
+                                    tint = if (isBeatActive && isPlaying) ClayLabel else ClayAccentText.copy(alpha = 0.7f),
                                     modifier = Modifier.size(22.dp)
                                 )
                             }
@@ -299,7 +300,7 @@ fun MusicHapticsDialog(
             // Intensity Selector Section
             Text(
                 text = "HAPTIC INTENSITY",
-                color = ClayPrimary,
+                color = ClayAccentText,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.sp,
@@ -356,7 +357,7 @@ fun MusicHapticsDialog(
                                     HapticIntensity.MEDIUM -> "Balanced"
                                     HapticIntensity.STRONG -> "Deep bass"
                                 },
-                                color = if (isSelected) ClayPrimary else ClaySecondaryLabel,
+                                color = if (isSelected) ClayAccentText else ClaySecondaryLabel,
                                 fontSize = 10.sp,
                                 fontFamily = FontFamily.SansSerif
                             )
@@ -384,7 +385,7 @@ fun MusicHapticsDialog(
                     Icon(
                         imageVector = Icons.Default.TouchApp,
                         contentDescription = "Test",
-                        tint = ClayPrimary,
+                        tint = ClayAccentText,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))

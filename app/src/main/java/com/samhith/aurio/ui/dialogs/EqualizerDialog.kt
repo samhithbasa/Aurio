@@ -1,5 +1,7 @@
 package com.samhith.aurio.ui.dialogs
 
+import com.samhith.aurio.ui.theme.ClayOnPrimary
+import com.samhith.aurio.ui.theme.ClayAccentText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -118,7 +120,7 @@ fun EqualizerDialog(
                             Icon(
                                 imageVector = Icons.Default.Tune,
                                 contentDescription = "Equalizer",
-                                tint = ClayPrimary,
+                                tint = ClayAccentText,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -189,7 +191,7 @@ fun EqualizerDialog(
                         ) {
                             Text(
                                 text = preset.displayName,
-                                color = if (isSelected) Color.White else if (isEnabled) ClaySecondaryLabel else ClaySecondaryLabel,
+                                color = if (isSelected) ClayOnPrimary else if (isEnabled) ClaySecondaryLabel else ClaySecondaryLabel,
                                 fontSize = 12.sp,
                                 fontFamily = FontFamily.SansSerif,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
@@ -226,7 +228,7 @@ fun EqualizerDialog(
                         ) {
                             Text(
                                 text = if (level > 0) "+$level" else "$level",
-                                color = if (isEnabled) ClayPrimary else ClaySecondaryLabel,
+                                color = if (isEnabled) ClayAccentText else ClaySecondaryLabel,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = FontFamily.SansSerif
@@ -272,7 +274,7 @@ fun EqualizerDialog(
                     )
                     Text(
                         text = "$bassBoost%",
-                        color = ClayPrimary,
+                        color = ClayAccentText,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.SansSerif

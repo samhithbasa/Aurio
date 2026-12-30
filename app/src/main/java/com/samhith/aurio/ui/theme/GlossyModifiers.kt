@@ -60,8 +60,8 @@ fun Modifier.appleGlassCard(
     .shadow(
         elevation = elevation,
         shape = RoundedCornerShape(cornerRadius),
-        spotColor = if (glowColor != Color.Transparent) glowColor.copy(alpha = 0.35f) else Color(0x20556080),
-        ambientColor = Color(0x103E4460)
+        spotColor = if (glowColor != Color.Transparent) glowColor.copy(alpha = 0.35f) else Color(0x209691B1),
+        ambientColor = Color(0x10504B66)
     )
     .clip(RoundedCornerShape(cornerRadius))
     .background(backgroundColor?.let { Brush.linearGradient(listOf(it, it)) } ?: gradient)
@@ -71,7 +71,7 @@ fun Modifier.appleGlassCard(
             colors = listOf(
                 Color.White.copy(alpha = 0.88f * borderAlpha),
                 Color.White.copy(alpha = 0.40f * borderAlpha),
-                Color(0xFFC4BFE0).copy(alpha = 0.22f * borderAlpha)
+                Color(0xFFB3AEC2).copy(alpha = 0.22f * borderAlpha)
             ),
             start = Offset(0f, 0f),
             end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
@@ -123,8 +123,8 @@ fun Modifier.appleGlassPill(
     .shadow(
         elevation = elevation,
         shape = RoundedCornerShape(cornerRadius),
-        spotColor = if (isSelected) Color(0x456B8AFF) else Color(0x1C5C6484),
-        ambientColor = Color(0x103E4460)
+        spotColor = if (isSelected) Color(0x55AF8756) else Color(0x1C9691B1),
+        ambientColor = Color(0x10504B66)
     )
     .clip(RoundedCornerShape(cornerRadius))
     .background(if (isSelected) selectedGradient else unselectedGradient)
@@ -134,14 +134,14 @@ fun Modifier.appleGlassPill(
             Brush.linearGradient(
                 listOf(
                     Color.White.copy(alpha = 0.92f),
-                    Color(0xFF7894FF).copy(alpha = 0.50f)
+                    Color(0xFFAF8756).copy(alpha = 0.50f)
                 )
             )
         } else {
             Brush.linearGradient(
                 listOf(
                     Color.White.copy(alpha = 0.88f),
-                    Color(0xFFD4D0E6).copy(alpha = 0.35f)
+                    Color(0xFFD6D3E4).copy(alpha = 0.35f)
                 )
             )
         },
@@ -185,8 +185,8 @@ fun Modifier.appleGlassButton(
     .shadow(
         elevation = elevation,
         shape = RoundedCornerShape(cornerRadius),
-        spotColor = Color(0x4A6B8AFF),
-        ambientColor = Color(0x1C4A6EFF)
+        spotColor = Color(0x55AF8756),
+        ambientColor = Color(0x1C8A6535)
     )
     .clip(RoundedCornerShape(cornerRadius))
     .background(brush)
@@ -195,7 +195,7 @@ fun Modifier.appleGlassButton(
         brush = Brush.linearGradient(
             listOf(
                 Color.White.copy(alpha = 0.95f),
-                Color(0xFF5A78F0).copy(alpha = 0.45f)
+                Color(0xFFAF8756).copy(alpha = 0.45f)
             )
         ),
         shape = RoundedCornerShape(cornerRadius)
@@ -236,13 +236,13 @@ fun Modifier.appleGlassCircle(
     elevation: Dp = 5.dp,
     gradient: Brush = AppleGlassPillGradient,
     backgroundColor: Color? = null,
-    shadowColor: Color = Color(0x22556080)
+    shadowColor: Color = Color(0x229691B1)
 ): Modifier = this
     .shadow(
         elevation = elevation,
         shape = CircleShape,
         spotColor = shadowColor,
-        ambientColor = Color(0x103E4460)
+        ambientColor = Color(0x10504B66)
     )
     .clip(CircleShape)
     .background(backgroundColor?.let { Brush.linearGradient(listOf(it, it)) } ?: gradient)
@@ -251,7 +251,7 @@ fun Modifier.appleGlassCircle(
         brush = Brush.linearGradient(
             listOf(
                 Color.White.copy(alpha = 0.92f),
-                Color(0xFFCBC6E2).copy(alpha = 0.30f)
+                Color(0xFFB3AEC2).copy(alpha = 0.30f)
             )
         ),
         shape = CircleShape
@@ -288,7 +288,7 @@ fun Modifier.appleGlassInset(
         brush = Brush.verticalGradient(
             listOf(
                 Color.White.copy(alpha = 0.85f),
-                Color(0xFFD0CCE0).copy(alpha = 0.35f)
+                Color(0xFFB3AEC2).copy(alpha = 0.35f)
             )
         ),
         shape = RoundedCornerShape(cornerRadius)

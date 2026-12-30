@@ -1,5 +1,8 @@
 package com.samhith.aurio.ui.artists
 
+import androidx.compose.foundation.layout.navigationBarsPadding
+import com.samhith.aurio.ui.theme.ClayOnPrimary
+import com.samhith.aurio.ui.theme.ClayAccentText
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -73,8 +76,8 @@ import com.samhith.aurio.data.music.SongItem
 import com.samhith.aurio.data.player.AudioPlayerManager
 import com.samhith.aurio.ui.home.ArtistProfile
 import com.samhith.aurio.ui.auth.aurioGlow
-import com.samhith.aurio.ui.components.CurvedBottomNavBar
-import com.samhith.aurio.ui.components.HomeTab
+import com.samhith.aurio.ui.components.BottomNavBarSpace
+import com.samhith.aurio.ui.components.bottomFade
 import com.samhith.aurio.ui.components.MiniPlayer
 import com.samhith.aurio.ui.dialogs.SongActionDialog
 import com.samhith.aurio.ui.library.AddToPlaylistSheet
@@ -288,6 +291,7 @@ fun ArtistDetailScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)
+                .bottomFade()
         ) {
             val activeSong = currentSong ?: recentTracks.firstOrNull() ?: artistSongs.firstOrNull()
             MiniPlayer(
@@ -301,17 +305,10 @@ fun ArtistDetailScreen(
                 onNextClick = { playerManager.playNext() },
                 onPreviousClick = { playerManager.playPrevious(forcePreviousTrack = true) },
                 onCardClick = onOpenFullPlayer,
-                modifier = Modifier.padding(bottom = 12.dp)
+                modifier = Modifier.padding(bottom = 4.dp)
             )
 
-            CurvedBottomNavBar(
-                selectedTab = HomeTab.HOME,
-                onTabSelected = {
-                    if (it == HomeTab.HOME) {
-                        onBackClick()
-                    }
-                }
-            )
+            Spacer(modifier = Modifier.navigationBarsPadding().height(BottomNavBarSpace))
         }
 
         // --- LONG PRESS SONG ACTION DIALOG ---
@@ -406,7 +403,7 @@ private fun ArtistDetailHeader(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = "Back",
-                        tint = ClayPrimary,
+                        tint = ClayAccentText,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -452,7 +449,7 @@ private fun ArtistDetailHeader(
                     Icon(
                         imageVector = Icons.Default.Person,
                         contentDescription = null,
-                        tint = ClayPrimary,
+                        tint = ClayAccentText,
                         modifier = Modifier.size(50.dp)
                     )
                 }
@@ -478,7 +475,7 @@ private fun ArtistDetailHeader(
                 Icon(
                     imageVector = Icons.Default.CheckCircle,
                     contentDescription = "Verified Artist",
-                    tint = ClayPrimary,
+                    tint = ClayAccentText,
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -492,7 +489,7 @@ private fun ArtistDetailHeader(
             ) {
                 Text(
                     text = artist.genre,
-                    color = ClayPrimary,
+                    color = ClayAccentText,
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.Medium,
                     fontFamily = FontFamily.SansSerif
@@ -548,7 +545,7 @@ private fun ArtistDetailHeader(
             ) {
                 Text(
                     text = if (isFollowing) "Following" else "+ Follow",
-                    color = if (isFollowing) ClayPrimary else Color.White,
+                    color = if (isFollowing) ClayAccentText else ClayOnPrimary,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.SansSerif
@@ -583,12 +580,12 @@ private fun ArtistDetailHeader(
                         Icon(
                             imageVector = Icons.Default.PlayArrow,
                             contentDescription = "Play All",
-                            tint = Color.White,
+                            tint = ClayOnPrimary,
                             modifier = Modifier.size(20.dp)
                         )
                         Text(
                             text = "Play All",
-                            color = Color.White,
+                            color = ClayOnPrimary,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.SansSerif
@@ -618,7 +615,7 @@ private fun ArtistDetailHeader(
                         Icon(
                             imageVector = Icons.Default.Shuffle,
                             contentDescription = "Shuffle",
-                            tint = ClayPrimary,
+                            tint = ClayAccentText,
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
@@ -754,7 +751,7 @@ private fun ArtistSongCard(
                 Icon(
                     imageVector = Icons.Default.GraphicEq,
                     contentDescription = "Playing",
-                    tint = ClayPrimary,
+                    tint = ClayAccentText,
                     modifier = Modifier
                         .width(26.dp)
                         .size(18.dp)
@@ -762,7 +759,7 @@ private fun ArtistSongCard(
             } else {
                 Text(
                     text = "$rank",
-                    color = if (rank <= 3) ClayPrimary else ClaySecondaryLabel,
+                    color = if (rank <= 3) ClayAccentText else ClaySecondaryLabel,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.SansSerif,
@@ -794,7 +791,7 @@ private fun ArtistSongCard(
                     Icon(
                         imageVector = Icons.Default.MusicNote,
                         contentDescription = null,
-                        tint = ClayPrimary,
+                        tint = ClayAccentText,
                         modifier = Modifier.size(24.dp)
                     )
                 }
@@ -809,7 +806,7 @@ private fun ArtistSongCard(
                         Icon(
                             imageVector = Icons.Default.GraphicEq,
                             contentDescription = null,
-                            tint = ClayPrimary,
+                            tint = ClayAccentText,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -825,7 +822,7 @@ private fun ArtistSongCard(
             ) {
                 Text(
                     text = song.title,
-                    color = if (isCurrentPlaying) ClayPrimary else ClayLabel,
+                    color = if (isCurrentPlaying) ClayAccentText else ClayLabel,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     fontFamily = FontFamily.SansSerif,

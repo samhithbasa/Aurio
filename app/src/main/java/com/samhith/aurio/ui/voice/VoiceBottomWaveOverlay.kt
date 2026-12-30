@@ -1,5 +1,6 @@
 package com.samhith.aurio.ui.voice
 
+import com.samhith.aurio.ui.theme.ClayOnPrimary
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -133,11 +134,11 @@ fun VoiceBottomWaveOverlay(
         val strokeWidthPx = with(density) { 2.dp.toPx() }
 
         // Core requested #2C2C38 graphite slate palette
-        val primaryWaveColor = Color(0xFF2C2C38)
-        val deepGraphiteColor = Color(0xFF1E1E28)
-        val midSlateColor = Color(0xFF3B3B4C)
-        val lightSlateColor = Color(0xFF56566E)
-        val specularCrestColor = Color(0xFF8888A8)
+        val primaryWaveColor = Color(0xFF1C1E26)
+        val deepGraphiteColor = Color(0xFF101115)
+        val midSlateColor = Color(0xFF8A6535)
+        val lightSlateColor = Color(0xFFC99D54)
+        val specularCrestColor = Color(0xFFE4BD70)
 
         Box(
             modifier = Modifier
@@ -262,8 +263,8 @@ fun VoiceBottomWaveOverlay(
                 modifier = Modifier
                     .padding(bottom = 78.dp)
                     .clip(RoundedCornerShape(20.dp))
-                    .background(Color(0xE62C2C38))
-                    .border(1.dp, Color(0x555C5C76), RoundedCornerShape(20.dp))
+                    .background(Color(0xF01C1E26))
+                    .border(1.dp, Color(0x55C99D54), RoundedCornerShape(20.dp))
                     .padding(horizontal = 16.dp, vertical = 7.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -273,9 +274,9 @@ fun VoiceBottomWaveOverlay(
                 ) {
                     // Status glow dot
                     val dotColor = when (phase) {
-                        AssistantPhase.LISTENING -> Color(0xFF64D2FF) // Siri/Gemini Cyan
-                        AssistantPhase.THINKING -> Color(0xFFBF5AF2)  // Processing Lilac
-                        AssistantPhase.RESPONDING -> Color(0xFF30D158) // Responding Emerald
+                        AssistantPhase.LISTENING -> Color(0xFFE4BD70) // Siri/Gemini Cyan
+                        AssistantPhase.THINKING -> Color(0xFFB3AEC2)  // Processing Lilac
+                        AssistantPhase.RESPONDING -> Color(0xFFD4A95A) // Responding Emerald
                         else -> Color(0xFF8E8E93)
                     }
 
@@ -290,7 +291,7 @@ fun VoiceBottomWaveOverlay(
 
                     Text(
                         text = statusText,
-                        color = Color.White.copy(alpha = 0.92f),
+                        color = ClayOnPrimary.copy(alpha = 0.92f),
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         fontFamily = FontFamily.SansSerif,

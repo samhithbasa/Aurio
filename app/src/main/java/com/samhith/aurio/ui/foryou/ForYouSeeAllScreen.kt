@@ -1,5 +1,8 @@
 package com.samhith.aurio.ui.foryou
 
+import androidx.compose.foundation.layout.navigationBarsPadding
+import com.samhith.aurio.ui.theme.ClayOnPrimary
+import com.samhith.aurio.ui.theme.ClayAccentText
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -80,8 +83,8 @@ import com.samhith.aurio.data.music.MusicRepository
 import com.samhith.aurio.data.music.SongItem
 import com.samhith.aurio.data.player.AudioPlayerManager
 import com.samhith.aurio.ui.auth.aurioGlow
-import com.samhith.aurio.ui.components.CurvedBottomNavBar
-import com.samhith.aurio.ui.components.HomeTab
+import com.samhith.aurio.ui.components.BottomNavBarSpace
+import com.samhith.aurio.ui.components.bottomFade
 import com.samhith.aurio.ui.components.MiniPlayer
 import com.samhith.aurio.ui.dialogs.SongActionDialog
 import com.samhith.aurio.ui.library.AddToPlaylistSheet
@@ -293,6 +296,7 @@ fun ForYouSeeAllScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)
+                .bottomFade()
         ) {
             val activeSong = currentSong ?: recentTracks.firstOrNull() ?: forYouTracks.firstOrNull()
             MiniPlayer(
@@ -306,17 +310,10 @@ fun ForYouSeeAllScreen(
                 onNextClick = { playerManager.playNext() },
                 onPreviousClick = { playerManager.playPrevious(forcePreviousTrack = true) },
                 onCardClick = onOpenFullPlayer,
-                modifier = Modifier.padding(bottom = 12.dp)
+                modifier = Modifier.padding(bottom = 4.dp)
             )
 
-            CurvedBottomNavBar(
-                selectedTab = HomeTab.HOME,
-                onTabSelected = {
-                    if (it == HomeTab.HOME) {
-                        onBackClick()
-                    }
-                }
-            )
+            Spacer(modifier = Modifier.navigationBarsPadding().height(BottomNavBarSpace))
         }
 
         // --- LONG PRESS SONG ACTION DIALOG ---
@@ -426,7 +423,7 @@ private fun ForYouHeaderSection(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = "Back",
-                        tint = ClayPrimary,
+                        tint = ClayAccentText,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -525,7 +522,7 @@ private fun ForYouSearchBar(
             Icon(
                 imageVector = Icons.Default.Search,
                 contentDescription = "Search",
-                tint = if (searchQuery.isNotEmpty()) ClayPrimary else ClaySecondaryLabel,
+                tint = if (searchQuery.isNotEmpty()) ClayAccentText else ClaySecondaryLabel,
                 modifier = Modifier.size(20.dp)
             )
 
@@ -611,7 +608,7 @@ private fun ForYouCategoryPills(
                     fontSize = 12.5.sp,
                     fontFamily = FontFamily.SansSerif,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                    color = if (isSelected) Color.White else ClaySecondaryLabel
+                    color = if (isSelected) ClayOnPrimary else ClaySecondaryLabel
                 )
             }
         }
@@ -669,7 +666,7 @@ private fun ForYouLikedSongsGridCard(
                     Icon(
                         imageVector = Icons.Default.Favorite,
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = ClayOnPrimary,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -709,7 +706,7 @@ private fun ForYouLikedSongsGridCard(
                 Icon(
                     imageVector = if (isPlaying) Icons.Default.GraphicEq else Icons.Default.PlayArrow,
                     contentDescription = "Play",
-                    tint = Color.White,
+                    tint = ClayOnPrimary,
                     modifier = Modifier.size(16.dp)
                 )
             }
@@ -778,7 +775,7 @@ private fun ForYouSongGridCard(
                     Icon(
                         imageVector = Icons.Default.MusicNote,
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = ClayOnPrimary,
                         modifier = Modifier.size(24.dp)
                     )
                 }
@@ -796,7 +793,7 @@ private fun ForYouSongGridCard(
                     fontSize = 12.5.sp,
                     fontFamily = FontFamily.SansSerif,
                     fontWeight = FontWeight.Bold,
-                    color = if (isCurrentPlaying) ClayPrimary else ClayLabel,
+                    color = if (isCurrentPlaying) ClayAccentText else ClayLabel,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -821,7 +818,7 @@ private fun ForYouSongGridCard(
                 Icon(
                     imageVector = if (isLiked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                     contentDescription = "Favorite",
-                    tint = if (isLiked) ClayPrimary else ClaySecondaryLabel,
+                    tint = if (isLiked) ClayAccentText else ClaySecondaryLabel,
                     modifier = Modifier
                         .size(16.dp)
                         .clickable(
@@ -842,7 +839,7 @@ private fun ForYouSongGridCard(
                     Icon(
                         imageVector = if (isCurrentPlaying && isPlaying) Icons.Default.GraphicEq else Icons.Default.PlayArrow,
                         contentDescription = "Play",
-                        tint = Color.White,
+                        tint = ClayOnPrimary,
                         modifier = Modifier.size(15.dp)
                     )
                 }

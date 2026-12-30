@@ -1,5 +1,6 @@
 package com.samhith.aurio.ui.listentogether
 
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,8 +36,8 @@ import androidx.compose.ui.unit.sp
 import com.samhith.aurio.data.player.AudioPlayerManager
 import com.samhith.aurio.data.room.Room
 import com.samhith.aurio.data.room.RoomRepository
-import com.samhith.aurio.ui.components.CurvedBottomNavBar
-import com.samhith.aurio.ui.components.HomeTab
+import com.samhith.aurio.ui.components.BottomNavBarSpace
+import com.samhith.aurio.ui.components.bottomFade
 import com.samhith.aurio.ui.components.MiniPlayer
 import com.samhith.aurio.ui.theme.ClayBackground
 import com.samhith.aurio.ui.theme.ClayLabel
@@ -48,9 +49,6 @@ import com.samhith.aurio.ui.theme.ClayLabel
 fun PopularRoomsSeeAllScreen(
     onBackClick: () -> Unit,
     onRoomClick: (Room) -> Unit,
-    onHomeClick: () -> Unit,
-    onLibraryClick: () -> Unit = {},
-    onProfileClick: () -> Unit = {},
     onOpenFullPlayer: () -> Unit
 ) {
     val context = LocalContext.current
@@ -136,6 +134,7 @@ fun PopularRoomsSeeAllScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)
+                .bottomFade()
         ) {
             MiniPlayer(
                 title = currentSong?.title ?: "Feel Every Beat",
@@ -148,20 +147,10 @@ fun PopularRoomsSeeAllScreen(
                 onNextClick = { playerManager.playNext() },
                 onPreviousClick = { playerManager.playPrevious(forcePreviousTrack = true) },
                 onCardClick = onOpenFullPlayer,
-                modifier = Modifier.padding(bottom = 12.dp)
+                modifier = Modifier.padding(bottom = 4.dp)
             )
 
-            CurvedBottomNavBar(
-                selectedTab = HomeTab.LISTEN_TOGETHER,
-                onTabSelected = { tab ->
-                    when (tab) {
-                        HomeTab.HOME -> onHomeClick()
-                        HomeTab.LIBRARY -> onLibraryClick()
-                        HomeTab.PROFILE -> onProfileClick()
-                        else -> {}
-                    }
-                }
-            )
+            Spacer(modifier = Modifier.navigationBarsPadding().height(BottomNavBarSpace))
         }
     }
 }

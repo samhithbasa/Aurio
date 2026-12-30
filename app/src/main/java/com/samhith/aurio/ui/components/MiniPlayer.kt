@@ -1,5 +1,6 @@
 package com.samhith.aurio.ui.components
 
+import com.samhith.aurio.ui.theme.ClayAccentText
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -239,7 +240,7 @@ fun MiniPlayer(
                         Icon(
                             imageVector = Icons.Default.MusicNote,
                             contentDescription = null,
-                            tint = ClayPrimary,
+                            tint = ClayAccentText,
                             modifier = Modifier.size(18.dp)
                         )
                     }

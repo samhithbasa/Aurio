@@ -1,5 +1,7 @@
 package com.samhith.aurio.ui.recent
 
+import androidx.compose.foundation.layout.navigationBarsPadding
+import com.samhith.aurio.ui.theme.ClayAccentText
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -70,8 +72,8 @@ import com.samhith.aurio.ui.components.rememberAssetImage
 import com.samhith.aurio.data.music.MusicRepository
 import com.samhith.aurio.data.music.SongItem
 import com.samhith.aurio.data.player.AudioPlayerManager
-import com.samhith.aurio.ui.components.CurvedBottomNavBar
-import com.samhith.aurio.ui.components.HomeTab
+import com.samhith.aurio.ui.components.BottomNavBarSpace
+import com.samhith.aurio.ui.components.bottomFade
 import com.samhith.aurio.ui.components.MiniPlayer
 import com.samhith.aurio.ui.dialogs.SongActionDialog
 import com.samhith.aurio.ui.library.AddToPlaylistSheet
@@ -241,6 +243,7 @@ fun RecentlyPlayedSeeAllScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)
+                .bottomFade()
         ) {
             val activeSong = currentSong ?: recentTracks.firstOrNull() ?: displayTracks.firstOrNull()
             MiniPlayer(
@@ -254,17 +257,10 @@ fun RecentlyPlayedSeeAllScreen(
                 onNextClick = { playerManager.playNext() },
                 onPreviousClick = { playerManager.playPrevious(forcePreviousTrack = true) },
                 onCardClick = onOpenFullPlayer,
-                modifier = Modifier.padding(bottom = 12.dp)
+                modifier = Modifier.padding(bottom = 4.dp)
             )
 
-            CurvedBottomNavBar(
-                selectedTab = HomeTab.HOME,
-                onTabSelected = {
-                    if (it == HomeTab.HOME) {
-                        onBackClick()
-                    }
-                }
-            )
+            Spacer(modifier = Modifier.navigationBarsPadding().height(BottomNavBarSpace))
         }
 
         // --- LONG PRESS SONG ACTION DIALOG ---
@@ -375,7 +371,7 @@ private fun RecentlyPlayedHeaderSection(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = "Back",
-                        tint = ClayPrimary,
+                        tint = ClayAccentText,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -561,7 +557,7 @@ private fun RecentlyPlayedSongCard(
                     Icon(
                         imageVector = Icons.Default.MusicNote,
                         contentDescription = null,
-                        tint = ClayPrimary,
+                        tint = ClayAccentText,
                         modifier = Modifier.size(24.dp)
                     )
                 }
@@ -576,7 +572,7 @@ private fun RecentlyPlayedSongCard(
             ) {
                 Text(
                     text = song.title,
-                    color = if (isCurrentPlaying) ClayPrimary else ClayLabel,
+                    color = if (isCurrentPlaying) ClayAccentText else ClayLabel,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     fontFamily = FontFamily.SansSerif,

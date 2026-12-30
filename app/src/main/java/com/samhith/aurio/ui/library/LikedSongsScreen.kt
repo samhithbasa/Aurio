@@ -1,5 +1,8 @@
 package com.samhith.aurio.ui.library
 
+import androidx.compose.foundation.layout.navigationBarsPadding
+import com.samhith.aurio.ui.theme.ClayOnPrimary
+import com.samhith.aurio.ui.theme.ClayAccentText
 import android.content.Intent
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -62,8 +65,8 @@ import com.samhith.aurio.data.library.LibraryRepository
 import com.samhith.aurio.data.music.SongItem
 import com.samhith.aurio.data.player.AudioPlayerManager
 import com.samhith.aurio.ui.auth.aurioGlow
-import com.samhith.aurio.ui.components.CurvedBottomNavBar
-import com.samhith.aurio.ui.components.HomeTab
+import com.samhith.aurio.ui.components.BottomNavBarSpace
+import com.samhith.aurio.ui.components.bottomFade
 import com.samhith.aurio.ui.components.MiniPlayer
 import com.samhith.aurio.ui.dialogs.SongActionDialog
 import com.samhith.aurio.ui.theme.ClayBackground
@@ -80,10 +83,6 @@ import com.samhith.aurio.ui.theme.ClayInset
 @Composable
 fun LikedSongsScreen(
     onBackClick: () -> Unit = {},
-    onHomeClick: () -> Unit = {},
-    onListenTogetherClick: () -> Unit = {},
-    onLibraryClick: () -> Unit = {},
-    onProfileClick: () -> Unit = {},
     onOpenFullPlayer: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -157,9 +156,9 @@ fun LikedSongsScreen(
                         .padding(horizontal = 14.dp, vertical = 8.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.PlayArrow, "Play All", tint = Color.White, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.PlayArrow, "Play All", tint = ClayOnPrimary, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Play", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.SansSerif)
+                        Text("Play", color = ClayOnPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.SansSerif)
                     }
                 }
 
@@ -172,7 +171,7 @@ fun LikedSongsScreen(
                         playerManager.playQueue(shuffled, 0, "Liked Songs (Shuffle)")
                     }
                 }) {
-                    Icon(Icons.Default.Shuffle, "Shuffle", tint = ClayPrimary, modifier = Modifier.size(22.dp))
+                    Icon(Icons.Default.Shuffle, "Shuffle", tint = ClayAccentText, modifier = Modifier.size(22.dp))
                 }
             }
 
@@ -284,6 +283,7 @@ fun LikedSongsScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)
+                .bottomFade()
         ) {
             MiniPlayer(
                 title = currentSong?.title ?: "Feel Every Beat",
@@ -296,20 +296,10 @@ fun LikedSongsScreen(
                 onNextClick = { playerManager.playNext() },
                 onPreviousClick = { playerManager.playPrevious(forcePreviousTrack = true) },
                 onCardClick = onOpenFullPlayer,
-                modifier = Modifier.padding(bottom = 12.dp)
+                modifier = Modifier.padding(bottom = 4.dp)
             )
 
-            CurvedBottomNavBar(
-                selectedTab = HomeTab.LIBRARY,
-                onTabSelected = {
-                    when (it) {
-                        HomeTab.HOME -> onHomeClick()
-                        HomeTab.LISTEN_TOGETHER -> onListenTogetherClick()
-                        HomeTab.LIBRARY -> onLibraryClick()
-                        HomeTab.PROFILE -> onProfileClick()
-                    }
-                }
-            )
+            Spacer(modifier = Modifier.navigationBarsPadding().height(BottomNavBarSpace))
         }
 
         // ═══ Song Long-Press Action Dialog ════════════════════════
@@ -402,7 +392,7 @@ private fun LikedSongRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 song.title,
-                color = if (isCurrentlyPlaying) ClayPrimary else ClayLabel,
+                color = if (isCurrentlyPlaying) ClayAccentText else ClayLabel,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
                 fontFamily = FontFamily.SansSerif,
@@ -435,7 +425,7 @@ private fun LikedSongRow(
             Icon(
                 if (isLiked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                 "Like",
-                tint = if (isLiked) ClayPrimary else ClaySecondaryLabel,
+                tint = if (isLiked) ClayAccentText else ClaySecondaryLabel,
                 modifier = Modifier.size(20.dp)
             )
         }

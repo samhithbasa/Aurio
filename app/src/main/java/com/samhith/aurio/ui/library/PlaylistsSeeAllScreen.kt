@@ -1,5 +1,8 @@
 package com.samhith.aurio.ui.library
 
+import androidx.compose.foundation.layout.navigationBarsPadding
+import com.samhith.aurio.ui.theme.ClayOnPrimary
+import com.samhith.aurio.ui.theme.ClayAccentText
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -80,8 +83,8 @@ import android.content.Intent
 import androidx.compose.ui.platform.LocalContext
 import com.samhith.aurio.ui.dialogs.SongActionDialog
 import com.samhith.aurio.ui.library.AddToPlaylistSheet
-import com.samhith.aurio.ui.components.CurvedBottomNavBar
-import com.samhith.aurio.ui.components.HomeTab
+import com.samhith.aurio.ui.components.BottomNavBarSpace
+import com.samhith.aurio.ui.components.bottomFade
 import com.samhith.aurio.ui.components.MiniPlayer
 import com.samhith.aurio.ui.theme.ClayBackground
 import com.samhith.aurio.ui.theme.ClayLabel
@@ -97,7 +100,6 @@ fun PlaylistsSeeAllScreen(
     libraryRepository: LibraryRepository,
     playerManager: AudioPlayerManager,
     onBack: () -> Unit,
-    onNavigateTab: (HomeTab) -> Unit,
     onOpenFullPlayer: () -> Unit,
     onOpenSpotifyImport: () -> Unit,
     modifier: Modifier = Modifier
@@ -181,7 +183,7 @@ fun PlaylistsSeeAllScreen(
                     Icon(
                         imageVector = Icons.Default.Add,
                         contentDescription = "Create Playlist",
-                        tint = Color.White
+                        tint = ClayOnPrimary
                     )
                 }
             }
@@ -321,6 +323,7 @@ fun PlaylistsSeeAllScreen(
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .bottomFade()
                 .fillMaxWidth()
         ) {
             val currentSong by playerManager.currentSong.collectAsState()
@@ -342,13 +345,10 @@ fun PlaylistsSeeAllScreen(
                     onNextClick = { playerManager.playNext() },
                     onPreviousClick = { playerManager.playPrevious(forcePreviousTrack = true) },
                     onCardClick = onOpenFullPlayer,
-                    modifier = Modifier.padding(bottom = 12.dp)
+                    modifier = Modifier.padding(bottom = 4.dp)
                 )
             }
-            CurvedBottomNavBar(
-                selectedTab = HomeTab.LIBRARY,
-                onTabSelected = onNavigateTab
-            )
+            Spacer(modifier = Modifier.navigationBarsPadding().height(BottomNavBarSpace))
         }
     }
 
@@ -410,7 +410,7 @@ fun PlaylistsSeeAllScreen(
                         }
                     }
                 ) {
-                    Text("Create", color = ClayPrimary, fontWeight = FontWeight.Bold, fontFamily = FontFamily.SansSerif)
+                    Text("Create", color = ClayAccentText, fontWeight = FontWeight.Bold, fontFamily = FontFamily.SansSerif)
                 }
             },
             dismissButton = {
@@ -471,7 +471,7 @@ fun PlaylistsSeeAllScreen(
                         }
                         Text(
                             text = "${livePlaylist.songs.size} tracks",
-                            color = ClayPrimary,
+                            color = ClayAccentText,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
                             fontFamily = FontFamily.SansSerif
@@ -508,13 +508,13 @@ fun PlaylistsSeeAllScreen(
                             Icon(
                                 imageVector = Icons.Default.PlayArrow,
                                 contentDescription = "Play",
-                                tint = Color.White,
+                                tint = ClayOnPrimary,
                                 modifier = Modifier.size(22.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = "Play All (${livePlaylist.songs.size} songs)",
-                                color = Color.White,
+                                color = ClayOnPrimary,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = FontFamily.SansSerif
@@ -583,7 +583,7 @@ fun PlaylistsSeeAllScreen(
                                         Icon(
                                             imageVector = Icons.Default.MusicNote,
                                             contentDescription = null,
-                                            tint = ClayPrimary,
+                                            tint = ClayAccentText,
                                             modifier = Modifier.size(20.dp)
                                         )
                                     }
@@ -616,7 +616,7 @@ fun PlaylistsSeeAllScreen(
                                     Icon(
                                         imageVector = Icons.Default.Delete,
                                         contentDescription = "Remove",
-                                        tint = ClayPrimary.copy(alpha = 0.8f),
+                                        tint = ClayAccentText.copy(alpha = 0.8f),
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -719,7 +719,7 @@ private fun PlaylistGridCard(
                     Icon(
                         imageVector = Icons.Default.MusicNote,
                         contentDescription = null,
-                        tint = ClayPrimary,
+                        tint = ClayAccentText,
                         modifier = Modifier.size(40.dp)
                     )
                 }
@@ -798,7 +798,7 @@ private fun PlaylistGridCard(
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text("Delete Playlist", color = ClayPrimary, fontFamily = FontFamily.SansSerif) },
+                            text = { Text("Delete Playlist", color = ClayAccentText, fontFamily = FontFamily.SansSerif) },
                             onClick = {
                                 showMenu = false
                                 onDelete()

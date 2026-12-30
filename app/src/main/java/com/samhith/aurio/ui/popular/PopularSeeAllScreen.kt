@@ -1,5 +1,8 @@
 package com.samhith.aurio.ui.popular
 
+import androidx.compose.foundation.layout.navigationBarsPadding
+import com.samhith.aurio.ui.theme.ClayOnPrimary
+import com.samhith.aurio.ui.theme.ClayAccentText
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -77,8 +80,8 @@ import com.samhith.aurio.ui.components.rememberAssetImage
 import com.samhith.aurio.data.music.MusicRepository
 import com.samhith.aurio.data.music.SongItem
 import com.samhith.aurio.data.player.AudioPlayerManager
-import com.samhith.aurio.ui.components.CurvedBottomNavBar
-import com.samhith.aurio.ui.components.HomeTab
+import com.samhith.aurio.ui.components.BottomNavBarSpace
+import com.samhith.aurio.ui.components.bottomFade
 import com.samhith.aurio.ui.components.MiniPlayer
 import com.samhith.aurio.ui.dialogs.SongActionDialog
 import com.samhith.aurio.ui.library.AddToPlaylistSheet
@@ -285,6 +288,7 @@ fun PopularSeeAllScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)
+                .bottomFade()
         ) {
             val activeSong = currentSong ?: displayTracks.firstOrNull()
             MiniPlayer(
@@ -298,17 +302,10 @@ fun PopularSeeAllScreen(
                 onNextClick = { playerManager.playNext() },
                 onPreviousClick = { playerManager.playPrevious(forcePreviousTrack = true) },
                 onCardClick = onOpenFullPlayer,
-                modifier = Modifier.padding(bottom = 12.dp)
+                modifier = Modifier.padding(bottom = 4.dp)
             )
 
-            CurvedBottomNavBar(
-                selectedTab = HomeTab.HOME,
-                onTabSelected = {
-                    if (it == HomeTab.HOME) {
-                        onBackClick()
-                    }
-                }
-            )
+            Spacer(modifier = Modifier.navigationBarsPadding().height(BottomNavBarSpace))
         }
 
         // --- LONG PRESS SONG ACTION DIALOG ---
@@ -419,7 +416,7 @@ private fun PopularHeaderSection(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = "Back",
-                        tint = ClayPrimary,
+                        tint = ClayAccentText,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -582,7 +579,7 @@ private fun PopularCategoryPills(
             ) {
                 Text(
                     text = category.label,
-                    color = if (isSelected) Color.White else ClaySecondaryLabel,
+                    color = if (isSelected) ClayOnPrimary else ClaySecondaryLabel,
                     fontSize = 12.5.sp,
                     fontFamily = FontFamily.SansSerif,
                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
@@ -636,7 +633,7 @@ private fun PopularRankedSongCard(
             // 1. Large Bold Rank Number (#1, #2...)
             Text(
                 text = "$rank",
-                color = if (rank <= 3) ClayPrimary else ClayPrimary,
+                color = if (rank <= 3) ClayAccentText else ClayAccentText,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.ExtraBold,
                 fontFamily = FontFamily.SansSerif,
@@ -667,7 +664,7 @@ private fun PopularRankedSongCard(
                     Icon(
                         imageVector = Icons.Default.MusicNote,
                         contentDescription = null,
-                        tint = ClayPrimary,
+                        tint = ClayAccentText,
                         modifier = Modifier.size(24.dp)
                     )
                 }
@@ -682,7 +679,7 @@ private fun PopularRankedSongCard(
             ) {
                 Text(
                     text = song.title,
-                    color = if (isCurrentPlaying) ClayPrimary else ClayLabel,
+                    color = if (isCurrentPlaying) ClayAccentText else ClayLabel,
                     fontSize = 14.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     fontFamily = FontFamily.SansSerif,
@@ -761,12 +758,12 @@ private fun PopularRankedSongCard(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.TrendingUp,
                                 contentDescription = null,
-                                tint = ClayPrimary,
+                                tint = ClayAccentText,
                                 modifier = Modifier.size(9.dp)
                             )
                             Text(
                                 text = "Trending",
-                                color = ClayPrimary,
+                                color = ClayAccentText,
                                 fontSize = 9.5.sp,
                                 fontWeight = FontWeight.Medium,
                                 fontFamily = FontFamily.SansSerif
@@ -792,7 +789,7 @@ private fun PopularRankedSongCard(
                 Icon(
                     imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                     contentDescription = if (isPlaying) "Pause" else "Play",
-                    tint = Color.White,
+                    tint = ClayOnPrimary,
                     modifier = Modifier.size(18.dp)
                 )
             }

@@ -1,5 +1,7 @@
 package com.samhith.aurio.ui.listentogether
 
+import com.samhith.aurio.ui.theme.ClayOnPrimary
+import com.samhith.aurio.ui.theme.ClayAccentText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -101,13 +103,13 @@ fun SongRequestDialog(
                         else
                             Icons.AutoMirrored.Filled.QueueMusic,
                         contentDescription = null,
-                        tint = ClayPrimary,
+                        tint = ClayAccentText,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = if (request.requestType == SongRequestType.PLAY_NEXT) "Play Next Request" else "Add to Queue Request",
-                        color = ClayPrimary,
+                        color = ClayAccentText,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         fontFamily = FontFamily.SansSerif
@@ -159,7 +161,7 @@ fun SongRequestDialog(
                             Icon(
                                 imageVector = Icons.Default.MusicNote,
                                 contentDescription = null,
-                                tint = ClayPrimary,
+                                tint = ClayAccentText,
                                 modifier = Modifier.size(24.dp)
                             )
                         }
@@ -246,13 +248,13 @@ fun SongRequestDialog(
                         Icon(
                             imageVector = Icons.Default.Check,
                             contentDescription = "Accept",
-                            tint = Color.White,
+                            tint = ClayOnPrimary,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = "Accept",
-                            color = Color.White,
+                            color = ClayOnPrimary,
                             fontSize = 13.5.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.SansSerif

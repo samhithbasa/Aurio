@@ -1,5 +1,6 @@
 package com.samhith.aurio.ui.dialogs
 
+import com.samhith.aurio.ui.theme.ClayAccentText
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -190,7 +191,7 @@ fun LyricsSheet(
                     ) {
                         Text(
                             text = "LYRICS",
-                            color = ClayPrimary,
+                            color = ClayAccentText,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.sp,
@@ -253,7 +254,7 @@ fun LyricsSheet(
                                 Icon(
                                     imageVector = Icons.Default.MusicNote,
                                     contentDescription = null,
-                                    tint = ClayPrimary,
+                                    tint = ClayAccentText,
                                     modifier = Modifier.size(30.dp)
                                 )
                             }
@@ -301,13 +302,13 @@ fun LyricsSheet(
                                     Icon(
                                         imageVector = Icons.Default.Refresh,
                                         contentDescription = "Retry",
-                                        tint = ClayPrimary,
+                                        tint = ClayAccentText,
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
                                         text = "Retry",
-                                        color = ClayPrimary,
+                                        color = ClayAccentText,
                                         fontSize = 12.5.sp,
                                         fontWeight = FontWeight.Medium,
                                         fontFamily = FontFamily.SansSerif

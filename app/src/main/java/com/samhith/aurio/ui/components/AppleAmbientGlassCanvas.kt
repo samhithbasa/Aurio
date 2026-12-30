@@ -53,14 +53,14 @@ fun AppleAmbientGlassCanvas(
             val h = size.height
 
             // Base clean satin canvas
-            drawRect(color = Color(0xFFF2F1F8))
+            drawRect(color = Color(0xFFF4F2F8))
 
             // 1. Top-Right Periwinkle Glow Orb
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        Color(0x387A96FE),
-                        Color(0x167A96FE),
+                        Color(0x38E4BD70),
+                        Color(0x16E4BD70),
                         Color.Transparent
                     ),
                     center = Offset(w * 0.85f + drift1, h * 0.18f + drift2),
@@ -72,8 +72,8 @@ fun AppleAmbientGlassCanvas(
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        Color(0x30C4B5FD),
-                        Color(0x12C4B5FD),
+                        Color(0x40B3AEC2),
+                        Color(0x18B3AEC2),
                         Color.Transparent
                     ),
                     center = Offset(w * 0.15f + drift2, h * 0.52f + drift1),
@@ -85,8 +85,8 @@ fun AppleAmbientGlassCanvas(
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        Color(0x28FECDD3),
-                        Color(0x0EFECDD3),
+                        Color(0x30D4A95A),
+                        Color(0x10D4A95A),
                         Color.Transparent
                     ),
                     center = Offset(w * 0.75f - drift1, h * 0.85f - drift2),
@@ -98,7 +98,7 @@ fun AppleAmbientGlassCanvas(
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        Color(0x1E38BDF8),
+                        Color(0x30FFFFFF),
                         Color.Transparent
                     ),
                     center = Offset(w * 0.45f + drift1, h * 0.05f),

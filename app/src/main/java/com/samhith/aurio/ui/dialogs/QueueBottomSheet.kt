@@ -1,5 +1,6 @@
 package com.samhith.aurio.ui.dialogs
 
+import com.samhith.aurio.ui.theme.ClayAccentText
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -133,7 +134,7 @@ fun QueueBottomSheet(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.QueueMusic,
                         contentDescription = "Queue",
-                        tint = ClayPrimary,
+                        tint = ClayAccentText,
                         modifier = Modifier.size(24.dp)
                     )
                     Spacer(modifier = Modifier.width(10.dp))
@@ -155,7 +156,7 @@ fun QueueBottomSheet(
                         Icon(
                             imageVector = Icons.Default.Shuffle,
                             contentDescription = "Shuffle",
-                            tint = if (isShuffleEnabled) ClayPrimary else ClaySecondaryLabel,
+                            tint = if (isShuffleEnabled) ClayAccentText else ClaySecondaryLabel,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -180,7 +181,7 @@ fun QueueBottomSheet(
             // 1. Now Playing Section
             Text(
                 text = "NOW PLAYING",
-                color = ClayPrimary,
+                color = ClayAccentText,
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.sp,
@@ -294,7 +295,7 @@ private fun NowPlayingQueueCard(
                     Icon(
                         imageVector = Icons.Default.MusicNote,
                         contentDescription = null,
-                        tint = ClayPrimary,
+                        tint = ClayAccentText,
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -305,7 +306,7 @@ private fun NowPlayingQueueCard(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = song.title,
-                    color = ClayPrimary,
+                    color = ClayAccentText,
                     fontSize = 14.5.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.SansSerif,
@@ -455,7 +456,7 @@ private fun QueueTrackItem(
                 Icon(
                     imageVector = Icons.Default.DragHandle,
                     contentDescription = "Drag to reorder",
-                    tint = if (isDragging || isCurrent) ClayPrimary else ClaySecondaryLabel,
+                    tint = if (isDragging || isCurrent) ClayAccentText else ClaySecondaryLabel,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -465,7 +466,7 @@ private fun QueueTrackItem(
             // Position index (shows dynamic target position while dragging)
             Text(
                 text = if (isDragging) "${targetIndex + 1}" else "${currentIndex + 1}",
-                color = if (isDragging || isCurrent) ClayPrimary else ClaySecondaryLabel,
+                color = if (isDragging || isCurrent) ClayAccentText else ClaySecondaryLabel,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.SansSerif,
@@ -494,7 +495,7 @@ private fun QueueTrackItem(
                     Icon(
                         imageVector = Icons.Default.MusicNote,
                         contentDescription = null,
-                        tint = ClayPrimary,
+                        tint = ClayAccentText,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -506,7 +507,7 @@ private fun QueueTrackItem(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = song.title,
-                    color = if (isCurrent || isDragging) ClayPrimary else ClayLabel,
+                    color = if (isCurrent || isDragging) ClayAccentText else ClayLabel,
                     fontSize = 13.5.sp,
                     fontWeight = if (isCurrent || isDragging) FontWeight.Bold else FontWeight.Medium,
                     fontFamily = FontFamily.SansSerif,

@@ -1,5 +1,6 @@
 package com.samhith.aurio.ui.home
 
+import androidx.compose.foundation.layout.navigationBarsPadding
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -116,8 +117,8 @@ import com.samhith.aurio.data.library.LibraryRepository
 import com.samhith.aurio.data.music.SongItem
 import com.samhith.aurio.data.player.AudioPlayerManager
 import com.samhith.aurio.ui.auth.aurioGlow
-import com.samhith.aurio.ui.components.CurvedBottomNavBar
-import com.samhith.aurio.ui.components.HomeTab
+import com.samhith.aurio.ui.components.BottomNavBarSpace
+import com.samhith.aurio.ui.components.bottomFade
 import com.samhith.aurio.ui.components.MiniPlayer
 import com.samhith.aurio.ui.dialogs.SongActionDialog
 import com.samhith.aurio.ui.library.AddToPlaylistSheet
@@ -145,15 +146,12 @@ fun HomeScreen(
     onSeeAllClick: (section: String) -> Unit = {},
     onArtistClick: (ArtistProfile) -> Unit = {},
     onOpenFullPlayer: () -> Unit = {},
-    onListenTogetherClick: () -> Unit = {},
-    onLibraryClick: () -> Unit = {},
     onProfileClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
-    var selectedTab by remember { mutableStateOf(HomeTab.HOME) }
     var searchQuery by remember { mutableStateOf("") }
 
     // Audio Player & Music Repository Instances
@@ -448,6 +446,7 @@ fun HomeScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)
+                .bottomFade()
         ) {
             val activeSong = currentSong ?: recentTracks.firstOrNull() ?: popularTracks.firstOrNull()
             MiniPlayer(
@@ -461,20 +460,10 @@ fun HomeScreen(
                 onNextClick = { playerManager.playNext() },
                 onPreviousClick = { playerManager.playPrevious(forcePreviousTrack = true) },
                 onCardClick = onOpenFullPlayer,
-                modifier = Modifier.padding(bottom = 12.dp)
+                modifier = Modifier.padding(bottom = 4.dp)
             )
 
-            CurvedBottomNavBar(
-                selectedTab = selectedTab,
-                onTabSelected = {
-                    when (it) {
-                        HomeTab.LIBRARY -> onLibraryClick()
-                        HomeTab.LISTEN_TOGETHER -> onListenTogetherClick()
-                        HomeTab.PROFILE -> onProfileClick()
-                        else -> selectedTab = it
-                    }
-                }
-            )
+            Spacer(modifier = Modifier.navigationBarsPadding().height(BottomNavBarSpace))
         }
 
         // --- LONG PRESS SONG ACTION DIALOG ---
@@ -748,7 +737,7 @@ private fun HomeScreenHeader(
                 } else if (!user?.displayName.isNullOrBlank()) {
                     Text(
                         text = user?.displayName!!.take(1).uppercase(),
-                        color = ClayPrimary,
+                        color = ClayAccentText,
                         fontSize = 17.sp,
                         fontFamily = FontFamily.SansSerif,
                         fontWeight = FontWeight.Bold
@@ -757,7 +746,7 @@ private fun HomeScreenHeader(
                     Icon(
                         imageVector = Icons.Default.Person,
                         contentDescription = "Profile",
-                        tint = ClayPrimary,
+                        tint = ClayAccentText,
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -793,7 +782,7 @@ private fun HomeScreenSearchBar(
             Icon(
                 imageVector = Icons.Default.Search,
                 contentDescription = "Search",
-                tint = if (searchQuery.isNotEmpty()) ClayPrimary else ClaySecondaryLabel,
+                tint = if (searchQuery.isNotEmpty()) ClayAccentText else ClaySecondaryLabel,
                 modifier = Modifier.size(22.dp)
             )
 
@@ -845,7 +834,7 @@ private fun HomeScreenSearchBar(
                     Icon(
                         imageVector = Icons.Default.Mic,
                         contentDescription = "Hey Melo Voice Control",
-                        tint = if (isVoiceActive) ClayPrimary else ClaySecondaryLabel.copy(alpha = 0.8f),
+                        tint = if (isVoiceActive) ClayAccentText else ClaySecondaryLabel.copy(alpha = 0.8f),
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -1333,7 +1322,7 @@ private fun HomeRecentlyPlayedSection(
                         Icon(
                             imageVector = if (isPlaying && currentSongId == lastPlayedSong?.id) Icons.Default.GraphicEq else Icons.Default.PlayArrow,
                             contentDescription = "Play",
-                            tint = ClayPrimary,
+                            tint = ClayAccentText,
                             modifier = Modifier.size(24.dp)
                         )
                     }
@@ -1344,7 +1333,7 @@ private fun HomeRecentlyPlayedSection(
                             fontSize = 15.sp,
                             fontFamily = FontFamily.SansSerif,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White,
+                            color = ClayOnPrimary,
                             lineHeight = 19.sp
                         )
                         Spacer(modifier = Modifier.height(2.dp))
@@ -1352,7 +1341,7 @@ private fun HomeRecentlyPlayedSection(
                             text = lastPlayedSong?.title ?: "Continue Listening",
                             fontSize = 11.5.sp,
                             fontFamily = FontFamily.SansSerif,
-                            color = Color.White.copy(alpha = 0.85f),
+                            color = ClayOnPrimary.copy(alpha = 0.85f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1409,7 +1398,7 @@ private fun HomeRecentlyPlayedSection(
                                     Icon(
                                         imageVector = Icons.Default.MusicNote,
                                         contentDescription = null,
-                                        tint = if (currentSongId == song.id) Color.White else ClayPrimary,
+                                        tint = if (currentSongId == song.id) ClayOnPrimary else ClayAccentText,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
@@ -1420,7 +1409,7 @@ private fun HomeRecentlyPlayedSection(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = song.title,
-                                    color = if (currentSongId == song.id) Color.White else ClayLabel,
+                                    color = if (currentSongId == song.id) ClayOnPrimary else ClayLabel,
                                     fontSize = 13.sp,
                                     fontFamily = FontFamily.SansSerif,
                                     fontWeight = FontWeight.Bold,
@@ -1429,7 +1418,7 @@ private fun HomeRecentlyPlayedSection(
                                 )
                                 Text(
                                     text = song.artist,
-                                    color = if (currentSongId == song.id) Color.White.copy(alpha = 0.8f) else ClaySecondaryLabel,
+                                    color = if (currentSongId == song.id) ClayOnPrimary.copy(alpha = 0.8f) else ClaySecondaryLabel,
                                     fontSize = 11.sp,
                                     fontFamily = FontFamily.SansSerif,
                                     maxLines = 1,
@@ -1560,7 +1549,7 @@ private fun ArtistBubbleItem(
             } else {
                 Text(
                     text = artist.name.take(1),
-                    color = ClayPrimary,
+                    color = ClayAccentText,
                     fontSize = 18.sp,
                     fontFamily = FontFamily.SansSerif,
                     fontWeight = FontWeight.Bold
@@ -1644,7 +1633,7 @@ private fun SongCardItem(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.TrendingUp,
                         contentDescription = null,
-                        tint = if (isCurrentPlaying) Color.White else ClayPrimary,
+                        tint = if (isCurrentPlaying) ClayOnPrimary else ClayAccentText,
                         modifier = Modifier.size(32.dp)
                     )
                 }
@@ -1661,7 +1650,7 @@ private fun SongCardItem(
                     Icon(
                         imageVector = if (isCurrentPlaying && isPlaying) Icons.Default.GraphicEq else Icons.Default.PlayArrow,
                         contentDescription = "Play",
-                        tint = if (isCurrentPlaying) Color.White else ClayPrimaryLight,
+                        tint = if (isCurrentPlaying) ClayOnPrimary else ClayPrimaryLight,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -1674,7 +1663,7 @@ private fun SongCardItem(
                 fontSize = 13.5.sp,
                 fontFamily = FontFamily.SansSerif,
                 fontWeight = FontWeight.Bold,
-                color = if (isCurrentPlaying) Color.White else ClayLabel,
+                color = if (isCurrentPlaying) ClayOnPrimary else ClayLabel,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1685,7 +1674,7 @@ private fun SongCardItem(
                 text = song.artist,
                 fontSize = 11.5.sp,
                 fontFamily = FontFamily.SansSerif,
-                color = if (isCurrentPlaying) Color.White.copy(alpha = 0.8f) else ClaySecondaryLabel,
+                color = if (isCurrentPlaying) ClayOnPrimary.copy(alpha = 0.8f) else ClaySecondaryLabel,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1748,7 +1737,7 @@ private fun SongSearchItemRow(
                     Icon(
                         imageVector = Icons.Default.MusicNote,
                         contentDescription = null,
-                        tint = if (isCurrentPlaying) Color.White else ClayPrimary,
+                        tint = if (isCurrentPlaying) ClayOnPrimary else ClayAccentText,
                         modifier = Modifier.size(24.dp)
                     )
                 }
@@ -1759,7 +1748,7 @@ private fun SongSearchItemRow(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = song.title,
-                    color = if (isCurrentPlaying) Color.White else ClayLabel,
+                    color = if (isCurrentPlaying) ClayOnPrimary else ClayLabel,
                     fontSize = 14.sp,
                     fontFamily = FontFamily.SansSerif,
                     fontWeight = FontWeight.Bold,
@@ -1769,7 +1758,7 @@ private fun SongSearchItemRow(
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = "${song.artist} ${if (song.durationText.isNotBlank()) "• " + song.durationText else ""}",
-                    color = if (isCurrentPlaying) Color.White.copy(alpha = 0.85f) else ClaySecondaryLabel,
+                    color = if (isCurrentPlaying) ClayOnPrimary.copy(alpha = 0.85f) else ClaySecondaryLabel,
                     fontSize = 12.sp,
                     fontFamily = FontFamily.SansSerif,
                     maxLines = 1,
@@ -1784,7 +1773,7 @@ private fun SongSearchItemRow(
                 Icon(
                     imageVector = if (isCurrentPlaying && isPlaying) Icons.Default.GraphicEq else Icons.Default.PlayArrow,
                     contentDescription = "Play",
-                    tint = if (isCurrentPlaying) Color.White else ClayPrimary,
+                    tint = if (isCurrentPlaying) ClayOnPrimary else ClayAccentText,
                     modifier = Modifier.size(24.dp)
                 )
             }
@@ -1829,13 +1818,13 @@ private fun SectionHeader(
                 fontSize = 12.5.sp,
                 fontFamily = FontFamily.SansSerif,
                 fontWeight = FontWeight.SemiBold,
-                color = ClayPrimary
+                color = ClayAccentText
             )
 
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,
-                tint = ClayPrimary,
+                tint = ClayAccentText,
                 modifier = Modifier.size(18.dp)
             )
         }
@@ -1901,7 +1890,7 @@ fun AppUpdatesDialog(
                             Icon(
                                 imageVector = Icons.Default.ElectricBolt,
                                 contentDescription = null,
-                                tint = Color.White,
+                                tint = ClayOnPrimary,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -1983,7 +1972,7 @@ fun AppUpdatesDialog(
                 ) {
                     Text(
                         text = "Awesome, Let's Listen! 🎶",
-                        color = Color.White,
+                        color = ClayOnPrimary,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.SansSerif
@@ -2023,7 +2012,7 @@ private fun UpdateFeatureItem(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = ClayPrimary,
+                tint = ClayAccentText,
                 modifier = Modifier.size(18.dp)
             )
         }
@@ -2141,7 +2130,7 @@ fun UserProfileDialog(
                         Icon(
                             imageVector = Icons.Default.Person,
                             contentDescription = "Profile",
-                            tint = ClayPrimary,
+                            tint = ClayAccentText,
                             modifier = Modifier.size(36.dp)
                         )
                     }
@@ -2184,12 +2173,12 @@ fun UserProfileDialog(
                         Icon(
                             imageVector = Icons.Default.CheckCircle,
                             contentDescription = null,
-                            tint = ClayPrimary,
+                            tint = ClayAccentText,
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
                             text = "Aurio VIP Member",
-                            color = ClayPrimary,
+                            color = ClayAccentText,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             fontFamily = FontFamily.SansSerif

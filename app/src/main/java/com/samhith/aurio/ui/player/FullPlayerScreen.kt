@@ -1,5 +1,9 @@
 package com.samhith.aurio.ui.player
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.rememberUpdatedState
+import com.samhith.aurio.ui.theme.ClayOnPrimary
+import com.samhith.aurio.ui.theme.ClayAccentText
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -126,13 +130,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.roundToInt
@@ -148,6 +153,7 @@ import kotlin.math.roundToInt
 fun FullPlayerScreen(
     playerManager: AudioPlayerManager,
     onCollapse: () -> Unit,
+    onOpenVideo: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onCollapse)
@@ -294,9 +300,9 @@ fun FullPlayerScreen(
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            Color(0x85FFFFFF),
-                            Color(0x55F8F7FD),
-                            Color(0x90ECEAF6)
+                            Color(0xB8FFFFFF),
+                            Color(0xA8FAF8FC),
+                            Color(0xCCEAE6F4)
                         )
                     )
                 )
@@ -391,46 +397,73 @@ fun FullPlayerScreen(
 
             // 2. 3D Holographic Album Artwork with Parallax Tilt, Vinyl Extrusion & Specular Sheen
             val artSwipeOffset = remember { Animatable(0f) }
+            val artLift = remember { Animatable(0f) }
+            var artTouch by remember { mutableStateOf<Offset?>(null) }
             val artSwipeScope = rememberCoroutineScope()
             val artSwipeThreshold = with(LocalDensity.current) { 80.dp.toPx() }
+            val currentOnOpenVideo by rememberUpdatedState(onOpenVideo)
 
+            // Sideways: next or previous song. Up: the video of this song.
             Box(
                 modifier = Modifier
                     .fillMaxWidth(0.92f)
                     .aspectRatio(1f)
                     .pointerInput(Unit) {
-                        detectHorizontalDragGestures(
+                        var isSideways: Boolean? = null
+                        var total = Offset.Zero
+                        fun letGo() {
+                            artTouch = null
+                            artSwipeScope.launch { artLift.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow)) }
+                        }
+                        detectDragGestures(
+                            onDragStart = {
+                                isSideways = null
+                                total = Offset.Zero
+                            },
                             onDragEnd = {
+                                val sideways = isSideways == true
+                                if (!sideways && total.y <= -artSwipeThreshold) currentOnOpenVideo()
+                                letGo()
                                 artSwipeScope.launch {
                                     val width = size.width.toFloat()
                                     when {
-                                        artSwipeOffset.value <= -artSwipeThreshold -> {
+                                        sideways && total.x <= -artSwipeThreshold -> {
                                             artSwipeOffset.animateTo(-width, tween(150))
                                             playerManager.playNext()
                                             artSwipeOffset.snapTo(width * 0.45f)
-                                            artSwipeOffset.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))
                                         }
 
-                                        artSwipeOffset.value >= artSwipeThreshold -> {
+                                        sideways && total.x >= artSwipeThreshold -> {
                                             artSwipeOffset.animateTo(width, tween(150))
                                             playerManager.playPrevious(forcePreviousTrack = true)
                                             artSwipeOffset.snapTo(-width * 0.45f)
-                                            artSwipeOffset.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))
                                         }
-
-                                        else -> artSwipeOffset.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))
                                     }
+                                    artSwipeOffset.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))
                                 }
                             },
                             onDragCancel = {
+                                letGo()
                                 artSwipeScope.launch { artSwipeOffset.animateTo(0f, spring()) }
                             },
-                            onHorizontalDrag = { change, dragAmount ->
+                            onDrag = { change, amount ->
                                 change.consume()
-                                artSwipeScope.launch { artSwipeOffset.snapTo(artSwipeOffset.value + dragAmount) }
+                                total += amount
+                                // The very first step can be empty, so the direction waits for a real move
+                                if (total == Offset.Zero) return@detectDragGestures
+                                val sideways = isSideways ?: (abs(total.x) > abs(total.y)).also { isSideways = it }
+                                artTouch = Offset(
+                                    (change.position.x / size.width * 2f - 1f).coerceIn(-1f, 1f),
+                                    (change.position.y / size.height * 2f - 1f).coerceIn(-1f, 1f)
+                                )
+                                artSwipeScope.launch {
+                                    if (sideways) artSwipeOffset.snapTo(artSwipeOffset.value + amount.x)
+                                    else artLift.snapTo((artLift.value + amount.y).coerceAtMost(0f))
+                                }
                             }
                         )
-                    },
+                    }
+                    .graphicsLayer { translationY = artLift.value * 0.6f },
                 contentAlignment = Alignment.Center
             ) {
                 com.samhith.aurio.ui.components.Holographic3DArtworkCard(
@@ -438,11 +471,22 @@ fun FullPlayerScreen(
                     title = currentSong?.title,
                     isPlaying = isPlaying,
                     swipeOffset = artSwipeOffset.value,
+                    touch = artTouch,
                     modifier = Modifier.fillMaxSize()
                 )
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable(enabled = currentSong != null, onClick = onOpenVideo)
+                    .padding(horizontal = 14.dp, vertical = 6.dp)
+            ) {
+                Icon(Icons.Default.KeyboardArrowUp, null, tint = ClayAccentText, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Swipe up for the video", color = ClayAccentText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
 
             // 3. Track Title, Artist, & Like Button
             Row(
@@ -493,7 +537,7 @@ fun FullPlayerScreen(
                     Icon(
                         imageVector = if (isLiked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                         contentDescription = "Like Song",
-                        tint = if (isLiked) ClayPrimary else ClaySecondaryLabel,
+                        tint = if (isLiked) ClayAccentText else ClaySecondaryLabel,
                         modifier = Modifier.size(28.dp)
                     )
                 }
@@ -556,7 +600,7 @@ fun FullPlayerScreen(
                     Icon(
                         imageVector = Icons.Default.Shuffle,
                         contentDescription = "Shuffle",
-                        tint = if (isShuffleEnabled) ClayPrimary else ClaySecondaryLabel,
+                        tint = if (isShuffleEnabled) ClayAccentText else ClaySecondaryLabel,
                         modifier = Modifier.size(24.dp)
                     )
                 }
@@ -624,7 +668,7 @@ fun FullPlayerScreen(
 
                     if (isBuffering) {
                         CircularProgressIndicator(
-                            color = Color.White,
+                            color = ClayOnPrimary,
                             strokeWidth = 3.dp,
                             modifier = Modifier.size(32.dp)
                         )
@@ -632,7 +676,7 @@ fun FullPlayerScreen(
                         Icon(
                             imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                             contentDescription = if (isPlaying) "Pause" else "Play",
-                            tint = Color.White,
+                            tint = ClayOnPrimary,
                             modifier = Modifier.size(38.dp)
                         )
                     }
@@ -659,7 +703,7 @@ fun FullPlayerScreen(
                     Icon(
                         imageVector = if (repeatMode == RepeatMode.ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
                         contentDescription = "Repeat",
-                        tint = if (repeatMode != RepeatMode.OFF) ClayPrimary else ClaySecondaryLabel,
+                        tint = if (repeatMode != RepeatMode.OFF) ClayAccentText else ClaySecondaryLabel,
                         modifier = Modifier.size(24.dp)
                     )
                 }
@@ -684,12 +728,12 @@ fun FullPlayerScreen(
                     Icon(
                         imageVector = Icons.Default.Lyrics,
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = ClayOnPrimary,
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
                         text = "Lyrics",
-                        color = Color.White,
+                        color = ClayOnPrimary,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         fontFamily = FontFamily.SansSerif,
@@ -698,7 +742,7 @@ fun FullPlayerScreen(
                     Icon(
                         imageVector = Icons.Default.KeyboardArrowUp,
                         contentDescription = "Show Lyrics",
-                        tint = Color.White,
+                        tint = ClayOnPrimary,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -960,7 +1004,7 @@ private fun DownloadToolButton(
             Icon(
                 imageVector = if (isDownloaded) Icons.Default.CheckCircle else Icons.Default.Download,
                 contentDescription = "Download",
-                tint = if (isDownloaded || isDownloading) ClayPrimary else ClaySecondaryLabel,
+                tint = if (isDownloaded || isDownloading) ClayAccentText else ClaySecondaryLabel,
                 modifier = Modifier
                     .size(if (isDownloading) 14.dp else 22.dp)
                     .scale(if (isDownloaded) savedScale else 1f)
@@ -975,7 +1019,7 @@ private fun DownloadToolButton(
                 isDownloading -> "Saving"
                 else -> "Download"
             },
-            color = if (isDownloaded || isDownloading) ClayPrimary else ClaySecondaryLabel,
+            color = if (isDownloaded || isDownloading) ClayAccentText else ClaySecondaryLabel,
             fontSize = 11.5.sp,
             fontFamily = FontFamily.SansSerif,
             fontWeight = if (isDownloaded || isDownloading) FontWeight.SemiBold else FontWeight.Normal
@@ -1006,7 +1050,7 @@ private fun BottomToolButton(
             Icon(
                 imageVector = icon,
                 contentDescription = label,
-                tint = if (isActive) ClayPrimary else ClaySecondaryLabel,
+                tint = if (isActive) ClayAccentText else ClaySecondaryLabel,
                 modifier = Modifier.size(22.dp)
             )
             if (!badge.isNullOrBlank()) {
@@ -1019,7 +1063,7 @@ private fun BottomToolButton(
                 ) {
                     Text(
                         text = badge,
-                        color = Color.White,
+                        color = ClayOnPrimary,
                         fontSize = 8.sp,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center
@@ -1030,7 +1074,7 @@ private fun BottomToolButton(
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = label,
-            color = if (isActive) ClayPrimary else ClaySecondaryLabel,
+            color = if (isActive) ClayAccentText else ClaySecondaryLabel,
             fontSize = 11.5.sp,
             fontFamily = FontFamily.SansSerif,
             fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal

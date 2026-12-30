@@ -71,7 +71,10 @@ import com.samhith.aurio.data.settings.AppSettingsManager
 import com.samhith.aurio.data.voice.VoiceAssistantManager
 import com.samhith.aurio.ui.components.AurioBottomBanner
 import com.samhith.aurio.ui.components.VoiceEnrollmentDialog
+import com.samhith.aurio.ui.video.VideoEntry
+import com.samhith.aurio.ui.video.VideoFeedScreen
 import com.samhith.aurio.ui.voice.VoiceBottomWaveOverlay
+import com.samhith.aurio.ui.components.CurvedBottomNavBar
 import com.samhith.aurio.ui.components.HomeTab
 import com.samhith.aurio.ui.library.DownloadsScreen
 import com.samhith.aurio.ui.library.LibraryScreen
@@ -278,6 +281,7 @@ class MainActivity : ComponentActivity() {
                 var activeSearchQuery by remember { mutableStateOf("") }
                 var activeSearchCategory by remember { mutableStateOf(SearchCategory.ALL) }
                 var activeRoom by remember { mutableStateOf<Room?>(null) }
+                var videoFeed by remember { mutableStateOf<List<VideoEntry>?>(null) }
                 var showSpotifyImportDialog by remember { mutableStateOf(false) }
 
                 // Floating Bottom Banner notification state
@@ -292,6 +296,17 @@ class MainActivity : ComponentActivity() {
                     bannerJob = scope.launch {
                         delay(3500)
                         isBannerVisible = false
+                    }
+                }
+
+                fun openVideos(start: List<VideoEntry>) {
+                    when {
+                        RoomSessionManager.getInstance().activeRoom.value != null ->
+                            showBanner("Leave the room to watch videos")
+                        !isOnline -> showBanner("Videos need an internet connection")
+                        settingsManager.isWifiOnlyStreaming.value && networkMonitor.isOnMobileData() ->
+                            showBanner("Wi-Fi only is on. Connect to Wi-Fi, or change it in Settings.")
+                        else -> videoFeed = start
                     }
                 }
 
@@ -481,13 +496,7 @@ class MainActivity : ComponentActivity() {
                                             },
                                             onOpenFullPlayer = {
                                                 isFullPlayerVisible = true
-                                            },
-                                            onListenTogetherClick = {
-                                                openListenTogether()
-                                            },
-                                            onLibraryClick = {
-                                                currentScreen = AppNavScreen.LIBRARY
-                                            },
+                                            },
                                             onProfileClick = {
                                                 currentScreen = AppNavScreen.PROFILE
                                             }
@@ -558,6 +567,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                     AppNavScreen.SEARCH_SEE_ALL -> {
                                         SearchSeeAllScreen(
+                                            onOpenVideos = ::openVideos,
                                             initialQuery = activeSearchQuery,
                                             initialCategory = activeSearchCategory,
                                             onBackClick = {
@@ -586,10 +596,7 @@ class MainActivity : ComponentActivity() {
                                             },
                                             onSeeAllPopularRooms = {
                                                 currentScreen = AppNavScreen.POPULAR_ROOMS_SEE_ALL
-                                            },
-                                            onHomeClick = { currentScreen = AppNavScreen.HOME },
-                                            onLibraryClick = { currentScreen = AppNavScreen.LIBRARY },
-                                            onProfileClick = { currentScreen = AppNavScreen.PROFILE },
+                                            },
                                             onOpenFullPlayer = { isFullPlayerVisible = true }
                                         )
                                     }
@@ -599,10 +606,7 @@ class MainActivity : ComponentActivity() {
                                         if (displayRoom != null) {
                                             RoomScreen(
                                                 room = displayRoom,
-                                                onBackClick = { currentScreen = AppNavScreen.LISTEN_TOGETHER },
-                                                onHomeClick = { currentScreen = AppNavScreen.HOME },
-                                                onLibraryClick = { currentScreen = AppNavScreen.LIBRARY },
-                                                onProfileClick = { currentScreen = AppNavScreen.PROFILE },
+                                                onBackClick = { currentScreen = AppNavScreen.LISTEN_TOGETHER },
                                                 onOpenFullPlayer = { isFullPlayerVisible = true }
                                             )
                                         } else {
@@ -615,10 +619,7 @@ class MainActivity : ComponentActivity() {
                                             onRoomClick = { room ->
                                                 activeRoom = room
                                                 currentScreen = AppNavScreen.ROOM
-                                            },
-                                            onHomeClick = { currentScreen = AppNavScreen.HOME },
-                                            onLibraryClick = { currentScreen = AppNavScreen.LIBRARY },
-                                            onProfileClick = { currentScreen = AppNavScreen.PROFILE },
+                                            },
                                             onOpenFullPlayer = { isFullPlayerVisible = true }
                                         )
                                     }
@@ -626,11 +627,7 @@ class MainActivity : ComponentActivity() {
                                         LibraryScreen(
                                             onLikedSongsClick = { currentScreen = AppNavScreen.LIKED_SONGS },
                                             onDownloadsClick = { currentScreen = AppNavScreen.DOWNLOADS },
-                                            onPlaylistsSeeAllClick = { currentScreen = AppNavScreen.PLAYLISTS_SEE_ALL },
-                                            onHomeClick = { currentScreen = AppNavScreen.HOME },
-                                            onListenTogetherClick = {
-                                                openListenTogether()
-                                            },
+                                            onPlaylistsSeeAllClick = { currentScreen = AppNavScreen.PLAYLISTS_SEE_ALL },
                                             onProfileClick = { currentScreen = AppNavScreen.PROFILE },
                                             onOpenFullPlayer = { isFullPlayerVisible = true },
                                             onArtistClick = { artistProfile ->
@@ -647,25 +644,13 @@ class MainActivity : ComponentActivity() {
                                     }
                                     AppNavScreen.LIKED_SONGS -> {
                                         LikedSongsScreen(
-                                            onBackClick = { currentScreen = AppNavScreen.LIBRARY },
-                                            onHomeClick = { currentScreen = AppNavScreen.HOME },
-                                            onListenTogetherClick = {
-                                                openListenTogether()
-                                            },
-                                            onLibraryClick = { currentScreen = AppNavScreen.LIBRARY },
-                                            onProfileClick = { currentScreen = AppNavScreen.PROFILE },
+                                            onBackClick = { currentScreen = AppNavScreen.LIBRARY },
                                             onOpenFullPlayer = { isFullPlayerVisible = true }
                                         )
                                     }
                                     AppNavScreen.DOWNLOADS -> {
                                         DownloadsScreen(
-                                            onBackClick = { currentScreen = AppNavScreen.LIBRARY },
-                                            onHomeClick = { currentScreen = AppNavScreen.HOME },
-                                            onListenTogetherClick = {
-                                                openListenTogether()
-                                            },
-                                            onLibraryClick = { currentScreen = AppNavScreen.LIBRARY },
-                                            onProfileClick = { currentScreen = AppNavScreen.PROFILE },
+                                            onBackClick = { currentScreen = AppNavScreen.LIBRARY },
                                             onOpenFullPlayer = { isFullPlayerVisible = true }
                                         )
                                     }
@@ -673,17 +658,7 @@ class MainActivity : ComponentActivity() {
                                         PlaylistsSeeAllScreen(
                                             libraryRepository = libraryRepository,
                                             playerManager = playerManager,
-                                            onBack = { currentScreen = AppNavScreen.LIBRARY },
-                                            onNavigateTab = { tab ->
-                                                when (tab) {
-                                                    HomeTab.HOME -> currentScreen = AppNavScreen.HOME
-                                                    HomeTab.LIBRARY -> currentScreen = AppNavScreen.LIBRARY
-                                                    HomeTab.PROFILE -> currentScreen = AppNavScreen.PROFILE
-                                                    HomeTab.LISTEN_TOGETHER -> {
-                                                        openListenTogether()
-                                                    }
-                                                }
-                                            },
+                                            onBack = { currentScreen = AppNavScreen.LIBRARY },
                                             onOpenFullPlayer = { isFullPlayerVisible = true },
                                             onOpenSpotifyImport = { showSpotifyImportDialog = true }
                                         )
@@ -695,12 +670,7 @@ class MainActivity : ComponentActivity() {
                                             onLikedSongsClick = { currentScreen = AppNavScreen.LIKED_SONGS },
                                             onPlaylistsClick = { currentScreen = AppNavScreen.PLAYLISTS_SEE_ALL },
                                             onFollowingArtistsClick = { currentScreen = AppNavScreen.POPULAR_ARTISTS_SEE_ALL },
-                                            onDownloadsClick = { currentScreen = AppNavScreen.DOWNLOADS },
-                                            onHomeClick = { currentScreen = AppNavScreen.HOME },
-                                            onListenTogetherClick = {
-                                                openListenTogether()
-                                            },
-                                            onLibraryClick = { currentScreen = AppNavScreen.LIBRARY },
+                                            onDownloadsClick = { currentScreen = AppNavScreen.DOWNLOADS },
                                             onOpenFullPlayer = { isFullPlayerVisible = true },
                                             onSignOutClick = {
                                                 RoomSessionManager.getInstance().leaveRoom()
@@ -712,6 +682,35 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             }
+                        }
+
+                        // One bar for the whole app, so the bubble travels from tab to tab while the screens change
+                        val currentTab = when (currentScreen) {
+                            AppNavScreen.SPLASH, AppNavScreen.AUTH -> null
+                            AppNavScreen.LISTEN_TOGETHER, AppNavScreen.ROOM,
+                            AppNavScreen.POPULAR_ROOMS_SEE_ALL -> HomeTab.LISTEN_TOGETHER
+                            AppNavScreen.LIBRARY, AppNavScreen.LIKED_SONGS, AppNavScreen.DOWNLOADS,
+                            AppNavScreen.PLAYLISTS_SEE_ALL -> HomeTab.LIBRARY
+                            AppNavScreen.PROFILE -> HomeTab.PROFILE
+                            else -> HomeTab.HOME
+                        }
+                        AnimatedVisibility(
+                            visible = currentTab != null && (isOnline || isOfflineAllowed),
+                            enter = fadeIn(tween(400)),
+                            exit = fadeOut(tween(300)),
+                            modifier = Modifier.align(Alignment.BottomCenter)
+                        ) {
+                            CurvedBottomNavBar(
+                                selectedTab = currentTab ?: HomeTab.HOME,
+                                onTabSelected = { tab ->
+                                    when (tab) {
+                                        HomeTab.HOME -> currentScreen = AppNavScreen.HOME
+                                        HomeTab.LISTEN_TOGETHER -> openListenTogether()
+                                        HomeTab.LIBRARY -> currentScreen = AppNavScreen.LIBRARY
+                                        HomeTab.PROFILE -> currentScreen = AppNavScreen.PROFILE
+                                    }
+                                }
+                            )
                         }
 
                         // Spotify Import Global Dialog
@@ -745,8 +744,28 @@ class MainActivity : ComponentActivity() {
                         ) {
                             FullPlayerScreen(
                                 playerManager = playerManager,
-                                onCollapse = { isFullPlayerVisible = false }
+                                onCollapse = { isFullPlayerVisible = false },
+                                onOpenVideo = {
+                                    playerManager.currentSong.value?.let { song ->
+                                        val upcoming = playerManager.queue.value.drop(playerManager.currentIndex.value + 1)
+                                        openVideos(listOf(VideoEntry(song)) + upcoming.take(20).map { VideoEntry(it) })
+                                    }
+                                }
                             )
+                        }
+
+                        // Videos: the current song first, then more without an end
+                        AnimatedContent(
+                            targetState = videoFeed,
+                            transitionSpec = {
+                                (slideInVertically(tween(350)) { it } + fadeIn(tween(250))) togetherWith
+                                    (slideOutVertically(tween(300)) { it } + fadeOut(tween(250)))
+                            },
+                            label = "video_feed"
+                        ) { feed ->
+                            if (feed != null) {
+                                VideoFeedScreen(start = feed, playerManager = playerManager, onClose = { videoFeed = null })
+                            }
                         }
 
                         // Floating Bottom Banner with Aurio Logo and confirmation text

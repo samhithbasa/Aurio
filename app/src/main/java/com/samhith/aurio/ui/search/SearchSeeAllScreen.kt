@@ -1,5 +1,6 @@
 package com.samhith.aurio.ui.search
 
+import androidx.compose.foundation.layout.navigationBarsPadding
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -84,13 +85,14 @@ import com.samhith.aurio.data.music.SearchResultsGroup
 import com.samhith.aurio.data.music.SongItem
 import com.samhith.aurio.data.player.AudioPlayerManager
 import com.samhith.aurio.ui.artists.ArtistDetailItem
-import com.samhith.aurio.ui.components.CurvedBottomNavBar
-import com.samhith.aurio.ui.components.HomeTab
+import com.samhith.aurio.ui.components.BottomNavBarSpace
+import com.samhith.aurio.ui.components.bottomFade
 import com.samhith.aurio.ui.components.MiniPlayer
 import com.samhith.aurio.ui.dialogs.SongActionDialog
 import com.samhith.aurio.ui.library.AddToPlaylistSheet
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.samhith.aurio.ui.video.VideoEntry
 import com.samhith.aurio.ui.theme.*
 
 
@@ -104,6 +106,7 @@ fun SearchSeeAllScreen(
     initialQuery: String,
     initialCategory: SearchCategory = SearchCategory.ALL,
     onBackClick: () -> Unit,
+    onOpenVideos: (List<VideoEntry>) -> Unit,
     onArtistClick: (ArtistDetailItem) -> Unit = {},
     onOpenFullPlayer: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -233,7 +236,7 @@ fun SearchSeeAllScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back",
-                            tint = ClayPrimary,
+                            tint = ClayAccentText,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -340,7 +343,7 @@ fun SearchSeeAllScreen(
                             onArtistClick = onArtistClick,
                             onPlaylistClick = ::playPlaylist,
                             onVideoClick = { video ->
-                                playerManager.playSong(video)
+                                onOpenVideos(listOf(VideoEntry(video, isVideo = true)))
                             },
                             onViewCategory = { selectedCategory = it }
                         )
@@ -381,12 +384,8 @@ fun SearchSeeAllScreen(
                             videos = videosList,
                             currentSongId = currentSong?.id,
                             isPlaying = isPlaying,
-                            onVideoClick = { video, index ->
-                                if (currentSong?.id == video.id) {
-                                    playerManager.togglePlayPause()
-                                } else {
-                                    playerManager.playQueue(videosList, startIndex = index, source = "Videos: $searchQuery")
-                                }
+                            onVideoClick = { _, index ->
+                                onOpenVideos(videosList.drop(index).map { VideoEntry(it, isVideo = true) })
                             },
                             onVideoLongClick = { selectedSongForAction = it }
                         )
@@ -400,6 +399,7 @@ fun SearchSeeAllScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)
+                .bottomFade()
         ) {
             val activeSong = currentSong ?: recentTracks.firstOrNull() ?: songsList.firstOrNull()
             MiniPlayer(
@@ -413,17 +413,10 @@ fun SearchSeeAllScreen(
                 onNextClick = { playerManager.playNext() },
                 onPreviousClick = { playerManager.playPrevious(forcePreviousTrack = true) },
                 onCardClick = onOpenFullPlayer,
-                modifier = Modifier.padding(bottom = 12.dp)
+                modifier = Modifier.padding(bottom = 4.dp)
             )
 
-            CurvedBottomNavBar(
-                selectedTab = HomeTab.HOME,
-                onTabSelected = {
-                    if (it == HomeTab.HOME) {
-                        onBackClick()
-                    }
-                }
-            )
+            Spacer(modifier = Modifier.navigationBarsPadding().height(BottomNavBarSpace))
         }
 
         // --- LONG PRESS SONG ACTION DIALOG ---
@@ -487,7 +480,7 @@ private fun SearchSeeAllInputBar(
             Icon(
                 imageVector = Icons.Default.Search,
                 contentDescription = "Search",
-                tint = if (searchQuery.isNotEmpty()) ClayPrimary else ClaySecondaryLabel,
+                tint = if (searchQuery.isNotEmpty()) ClayAccentText else ClaySecondaryLabel,
                 modifier = Modifier.size(20.dp)
             )
 
@@ -574,13 +567,13 @@ fun SearchCategoryFilterRow(
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = if (isSelected) Color.White else ClaySecondaryLabel,
+                        tint = if (isSelected) ClayOnPrimary else ClaySecondaryLabel,
                         modifier = Modifier.size(15.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = category.title,
-                        color = if (isSelected) Color.White else ClayLabel,
+                        color = if (isSelected) ClayOnPrimary else ClayLabel,
                         fontSize = 13.sp,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                         fontFamily = FontFamily.SansSerif
@@ -614,7 +607,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.renderAllCategorySect
             Column {
                 Text(
                     text = "Top Match",
-                    color = ClayPrimary,
+                    color = ClayAccentText,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.SansSerif,
@@ -650,7 +643,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.renderAllCategorySect
                 )
                 Text(
                     text = "See all",
-                    color = ClayPrimary,
+                    color = ClayAccentText,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
                     fontFamily = FontFamily.SansSerif,
@@ -692,7 +685,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.renderAllCategorySect
                 )
                 Text(
                     text = "See all",
-                    color = ClayPrimary,
+                    color = ClayAccentText,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
                     fontFamily = FontFamily.SansSerif,
@@ -733,7 +726,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.renderAllCategorySect
                 )
                 Text(
                     text = "See all",
-                    color = ClayPrimary,
+                    color = ClayAccentText,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
                     fontFamily = FontFamily.SansSerif,
@@ -774,7 +767,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.renderAllCategorySect
                 )
                 Text(
                     text = "See all",
-                    color = ClayPrimary,
+                    color = ClayAccentText,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
                     fontFamily = FontFamily.SansSerif,
@@ -810,7 +803,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.renderSongsCategorySe
         item {
             Text(
                 text = "${songs.size} Songs found",
-                color = ClayPrimary,
+                color = ClayAccentText,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 fontFamily = FontFamily.SansSerif,
@@ -845,7 +838,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.renderArtistsCategory
         item {
             Text(
                 text = "${artists.size} Artists found",
-                color = ClayPrimary,
+                color = ClayAccentText,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 fontFamily = FontFamily.SansSerif,
@@ -874,7 +867,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.renderPlaylistsCatego
         item {
             Text(
                 text = "${playlists.size} Playlists & Albums found",
-                color = ClayPrimary,
+                color = ClayAccentText,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 fontFamily = FontFamily.SansSerif,
@@ -906,7 +899,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.renderVideosCategoryS
         item {
             Text(
                 text = "${videos.size} Music Videos found",
-                color = ClayPrimary,
+                color = ClayAccentText,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 fontFamily = FontFamily.SansSerif,
@@ -990,7 +983,7 @@ private fun TopHitResultCard(
                         Icon(
                             imageVector = Icons.Default.GraphicEq,
                             contentDescription = null,
-                            tint = ClayPrimary,
+                            tint = ClayAccentText,
                             modifier = Modifier.size(24.dp)
                         )
                     }
@@ -1028,7 +1021,7 @@ private fun TopHitResultCard(
                     ) {
                         Text(
                             text = "Song",
-                            color = ClayPrimary,
+                            color = ClayAccentText,
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -1055,7 +1048,7 @@ private fun TopHitResultCard(
                 Icon(
                     imageVector = if (isCurrentPlaying && isPlaying) Icons.Default.GraphicEq else Icons.Default.PlayArrow,
                     contentDescription = "Play",
-                    tint = Color.White,
+                    tint = ClayOnPrimary,
                     modifier = Modifier.size(22.dp)
                 )
             }
@@ -1106,7 +1099,7 @@ private fun SearchTrackCard(
             // Rank
             Text(
                 text = String.format("%02d", rank),
-                color = if (isCurrentPlaying) ClayPrimary else ClaySecondaryLabel,
+                color = if (isCurrentPlaying) ClayAccentText else ClaySecondaryLabel,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.SansSerif,
@@ -1140,7 +1133,7 @@ private fun SearchTrackCard(
                         Icon(
                             imageVector = if (isPlaying) Icons.Default.GraphicEq else Icons.Default.PlayArrow,
                             contentDescription = null,
-                            tint = ClayPrimary,
+                            tint = ClayAccentText,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -1156,7 +1149,7 @@ private fun SearchTrackCard(
             ) {
                 Text(
                     text = song.title,
-                    color = if (isCurrentPlaying) ClayPrimary else ClayLabel,
+                    color = if (isCurrentPlaying) ClayAccentText else ClayLabel,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     fontFamily = FontFamily.SansSerif,
@@ -1314,7 +1307,7 @@ private fun SearchArtistRowCard(
                     Icon(
                         imageVector = Icons.Default.CheckCircle,
                         contentDescription = "Verified",
-                        tint = ClayPrimary,
+                        tint = ClayAccentText,
                         modifier = Modifier.size(14.dp)
                     )
                 }
@@ -1340,7 +1333,7 @@ private fun SearchArtistRowCard(
             ) {
                 Text(
                     text = "View",
-                    color = ClayPrimary,
+                    color = ClayAccentText,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -1396,7 +1389,7 @@ private fun SearchPlaylistSquareCard(
             ) {
                 Text(
                     text = playlist.type,
-                    color = ClayPrimary,
+                    color = ClayAccentText,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -1498,7 +1491,7 @@ private fun SearchPlaylistRowCard(
             Icon(
                 imageVector = Icons.Default.PlayArrow,
                 contentDescription = "Play",
-                tint = ClayPrimary,
+                tint = ClayAccentText,
                 modifier = Modifier.size(24.dp)
             )
         }
@@ -1599,7 +1592,7 @@ private fun SearchVideoCard(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = video.title,
-                    color = if (isCurrentPlaying) ClayPrimary else ClayLabel,
+                    color = if (isCurrentPlaying) ClayAccentText else ClayLabel,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     fontFamily = FontFamily.SansSerif,

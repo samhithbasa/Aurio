@@ -1,5 +1,6 @@
 package com.samhith.aurio.ui.auth
 
+import com.samhith.aurio.ui.theme.ClayAccentText
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -412,7 +413,7 @@ fun OtpVerificationView(
         if (errorMessage != null) {
             Text(
                 text = errorMessage!!,
-                color = androidx.compose.ui.graphics.Color(0xFFC62F3E),
+                color = androidx.compose.ui.graphics.Color(0xFFC0392B),
                 fontSize = 12.sp,
                 fontFamily = AurioFontFamily,
                 textAlign = TextAlign.Center,
@@ -486,7 +487,7 @@ fun OtpVerificationView(
                     fontSize = 13.sp,
                     fontFamily = AurioFontFamily,
                     fontWeight = FontWeight.Bold,
-                    color = ClayPrimary,
+                    color = ClayAccentText,
                     modifier = Modifier.clickable {
                         otpValues.replaceAll { "" }
                         errorMessage = null
