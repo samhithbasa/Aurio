@@ -74,6 +74,7 @@ import coil3.request.crossfade
 import com.samhith.aurio.data.music.SongItem
 import com.samhith.aurio.ui.auth.aurioGlow
 import kotlin.math.roundToInt
+import com.samhith.aurio.ui.theme.ClaySheet
 import com.samhith.aurio.ui.theme.ClayLabel
 import com.samhith.aurio.ui.theme.ClaySecondaryLabel
 import com.samhith.aurio.ui.theme.ClayPrimary
@@ -104,7 +105,7 @@ fun QueueBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = ClaySurface,
+        containerColor = ClaySheet,
         dragHandle = {
             Box(
                 modifier = Modifier

@@ -2,116 +2,46 @@ package com.samhith.aurio.data.auth
 
 import android.content.Context
 import android.content.SharedPreferences
-import android.util.Base64
 import android.util.Log
+import com.samhith.aurio.data.net.AurioApi
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.withContext
-import java.security.SecureRandom
-import javax.crypto.SecretKeyFactory
-import javax.crypto.spec.PBEKeySpec
-import kotlin.random.Random
+import kotlinx.coroutines.launch
+import org.json.JSONObject
 
 data class UserAccount(
     val email: String,
-    /**
-     * Salted PBKDF2 hash of the password, format "base64salt:base64hash".
-     * NEVER a plaintext password — see AuthRepository.encodeCredential/verifyCredential.
-     * Used only as a local offline-resilience fallback; Supabase Auth is the real source
-     * of truth for credential verification when configured.
-     */
-    val passwordHash: String = "",
     val displayName: String = "",
     val photoUrl: String = "",
     val isGoogleUser: Boolean = false,
-    val supabaseId: String = "",
+    /** The account's id on the Aurio server. Blank until the server has confirmed the sign-in. */
+    val userId: String = "",
     val username: String = "",
-    val bio: String = "Good Music • Better Moods • Always 🎧",
+    val bio: String = DEFAULT_BIO,
     val phone: String = "",
-    val memberSince: String = "September 2024"
-)
-
-data class OtpSession(
-    val email: String,
-    val otpCode: String,
-    val generatedAt: Long = System.currentTimeMillis()
-)
-
-data class OtpDispatchResult(
-    val otpCode: String,
-    val isDeliveredViaEmail: Boolean,
-    val deliveryMessage: String
-)
+    val memberSince: String = ""
+) {
+    companion object {
+        const val DEFAULT_BIO = "Good Music • Better Moods • Always 🎧"
+    }
+}
 
 /**
- * Production-ready Authentication Repository integrating:
- * 1. Resend Email Service for real 4-digit OTP dispatch.
- * 2. Supabase PostgreSQL Database & Auth for cloud user accounts.
- * 3. Android CredentialManager with Google ID Token authentication.
- * 4. Local SharedPreferences caching for offline resilience.
+ * Accounts. The Aurio server checks passwords and email codes; the phone keeps only the profile and
+ * a session token.
  */
 class AuthRepository(private val context: Context) {
     private val prefs: SharedPreferences =
         context.getSharedPreferences("aurio_auth_prefs", Context.MODE_PRIVATE)
 
-    private val resendService = ResendEmailService()
-    private val supabaseClient = SupabaseClient()
     private val googleAuthManager = GoogleAuthManager(context)
-
-    // Current active OTP session in memory
-    private var currentOtpSession: OtpSession? = null
-
-    /**
-     * Derives a salted PBKDF2-SHA256 hash for local credential storage.
-     * Passwords are NEVER stored or compared in plaintext — this is only used as an
-     * offline-resilience fallback for when Supabase cloud auth is unreachable/unconfigured.
-     * The actual source of truth for password verification is always Supabase Auth when configured.
-     */
-    private fun hashPassword(password: String, salt: ByteArray): String {
-        val spec = PBEKeySpec(password.toCharArray(), salt, PBKDF2_ITERATIONS, 256)
-        val factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
-        val hash = factory.generateSecret(spec).encoded
-        return Base64.encodeToString(hash, Base64.NO_WRAP)
-    }
-
-    /**
-     * Encodes a raw password into a storable "base64salt:base64hash" credential string.
-     * Call this once, at the point a password is first known, and never persist the raw value.
-     */
-    private fun encodeCredential(password: String): String {
-        val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
-        val hash = hashPassword(password, salt)
-        return "${Base64.encodeToString(salt, Base64.NO_WRAP)}:$hash"
-    }
-
-    /**
-     * Verifies a raw password attempt against a stored "salt:hash" credential in constant time.
-     */
-    private fun verifyCredential(password: String, storedCredential: String?): Boolean {
-        if (storedCredential.isNullOrBlank() || !storedCredential.contains(":")) return false
-        return try {
-            val (saltB64, expectedHash) = storedCredential.split(":", limit = 2)
-            val salt = Base64.decode(saltB64, Base64.NO_WRAP)
-            val actualHash = hashPassword(password, salt)
-            constantTimeEquals(actualHash, expectedHash)
-        } catch (e: Exception) {
-            Log.e(TAG, "Error verifying stored credential", e)
-            false
-        }
-    }
-
-    private fun constantTimeEquals(a: String, b: String): Boolean {
-        if (a.length != b.length) return false
-        var result = 0
-        for (i in a.indices) result = result or (a[i].code xor b[i].code)
-        return result == 0
-    }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     companion object {
         private const val TAG = "AuthRepository"
-        private const val PBKDF2_ITERATIONS = 120_000
+        private const val KEY_TOKEN = "session_token"
 
         @Volatile
         private var INSTANCE: AuthRepository? = null
@@ -123,249 +53,89 @@ class AuthRepository(private val context: Context) {
         }
     }
 
-    /**
-     * Dispatches a 4-digit OTP to the user's email via Resend API and stores session in memory.
-     * Returns OtpDispatchResult containing delivery status and generated code.
-     */
-    suspend fun requestOtp(email: String): OtpDispatchResult = withContext(Dispatchers.IO) {
-        val cleanEmail = email.trim().lowercase()
-        val generatedCode = Random.nextInt(1000, 9999).toString()
-        currentOtpSession = OtpSession(cleanEmail, generatedCode)
+    /** Asks the server to email a 6-digit code. The code itself never reaches this phone except by email. */
+    suspend fun requestCode(email: String, forReset: Boolean = false): Result<Unit> =
+        AurioApi.post("/auth/code", JSONObject().apply {
+            put("email", email.trim().lowercase())
+            put("purpose", if (forReset) "reset" else "signup")
+        }).map { }
 
-        var isDelivered = false
-        var deliveryMessage = ""
+    suspend fun register(email: String, code: String, password: String): Result<UserAccount> =
+        signIn("/auth/register", JSONObject().apply {
+            put("email", email.trim().lowercase())
+            put("code", code.trim())
+            put("password", password)
+        })
 
-        if (AuthConfig.isResendConfigured) {
-            try {
-                val emailResult = resendService.sendOtpEmail(cleanEmail, generatedCode)
-                if (emailResult.isSuccess && emailResult.getOrNull() == true) {
-                    isDelivered = true
-                    deliveryMessage = "Verification code sent to $cleanEmail"
-                    Log.i(TAG, "OTP $generatedCode dispatched via Resend to $cleanEmail")
-                } else {
-                    val exMsg = emailResult.exceptionOrNull()?.message.orEmpty()
-                    Log.w(TAG, "Resend email dispatch error: $exMsg")
-                    if (exMsg.contains("403") || exMsg.contains("only send testing emails") || !cleanEmail.equals("abhisamhith07@gmail.com", ignoreCase = true)) {
-                        deliveryMessage = "Resend (free tier) only sends live emails to abhisamhith07@gmail.com."
-                    } else {
-                        deliveryMessage = "Email delivery could not be completed. Use the test code below."
-                    }
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed sending live email via Resend", e)
-                deliveryMessage = "Email service exception: ${e.localizedMessage}"
-            }
-        } else {
-            deliveryMessage = "Email service not configured. Use the test code below."
-        }
+    suspend fun resetPassword(email: String, code: String, newPassword: String): Result<UserAccount> =
+        signIn("/auth/reset", JSONObject().apply {
+            put("email", email.trim().lowercase())
+            put("code", code.trim())
+            put("password", newPassword)
+        })
 
-        OtpDispatchResult(
-            otpCode = generatedCode,
-            isDeliveredViaEmail = isDelivered,
-            deliveryMessage = deliveryMessage
-        )
-    }
+    suspend fun login(email: String, password: String): Result<UserAccount> =
+        signIn("/auth/login", JSONObject().apply {
+            put("email", email.trim().lowercase())
+            put("password", password)
+        })
 
-    /**
-     * Gets the currently active pending OTP for the given email (if any).
-     */
-    fun getActiveOtp(email: String): String? {
-        val session = currentOtpSession ?: return null
-        return if (session.email.equals(email.trim(), ignoreCase = true)) {
-            session.otpCode
-        } else {
-            null
-        }
-    }
-
-    /**
-     * Verifies the 4-digit OTP. If verified:
-     * 1. Registers the user in Supabase Postgres (if configured).
-     * 2. Persists the user account locally.
-     */
-    suspend fun verifyOtpAndRegister(
-        email: String,
-        otp: String,
-        password: String
-    ): Result<UserAccount> = withContext(Dispatchers.IO) {
-        val cleanEmail = email.trim().lowercase()
-        val session = currentOtpSession
-
-        if (session == null || !session.email.equals(cleanEmail, ignoreCase = true)) {
-            return@withContext Result.failure(Exception("No OTP session found. Please request a new code."))
-        }
-
-        if (session.otpCode != otp.trim()) {
-            return@withContext Result.failure(Exception("Invalid verification code. Please check and try again."))
-        }
-
-        val displayName = cleanEmail.substringBefore("@").replaceFirstChar { it.uppercase() }
-        var supabaseUserId = ""
-
-        // Cloud registration via Supabase
-        if (AuthConfig.isSupabaseConfigured) {
-            val supaResult = supabaseClient.signUp(cleanEmail, password, displayName)
-            supaResult.onSuccess { sessionData ->
-                supabaseUserId = sessionData.userId
-                Log.i(TAG, "Successfully registered in Supabase: $supabaseUserId")
-            }.onFailure { err ->
-                Log.w(TAG, "Supabase cloud registration note: ${err.message}. Storing local account.")
-            }
-        }
-
-        // Save new user account locally. The password itself is never persisted —
-        // only a salted PBKDF2 hash, used solely as an offline fallback.
-        val user = UserAccount(
-            email = cleanEmail,
-            passwordHash = encodeCredential(password),
-            displayName = displayName,
-            supabaseId = supabaseUserId
-        )
-        saveUser(user)
-        currentOtpSession = null
-        setCurrentUser(user)
-
-        Result.success(user)
-    }
-
-    /**
-     * Validates credentials against Supabase / local storage.
-     */
-    suspend fun login(email: String, password: String): Result<UserAccount> = withContext(Dispatchers.IO) {
-        val cleanEmail = email.trim().lowercase()
-
-        // 1. Try Supabase Cloud Login first if configured — this is the real source of truth.
-        if (AuthConfig.isSupabaseConfigured) {
-            val supaResult = supabaseClient.signInWithPassword(cleanEmail, password)
-            if (supaResult.isSuccess) {
-                val supaSession = supaResult.getOrThrow()
-                val user = UserAccount(
-                    email = supaSession.email.ifBlank { cleanEmail },
-                    // Store only a salted hash locally, purely so offline fallback below
-                    // still works next time if the network is unavailable. Never the raw password.
-                    passwordHash = encodeCredential(password),
-                    displayName = supaSession.name.ifBlank { cleanEmail.substringBefore("@") },
-                    supabaseId = supaSession.userId
-                )
-                saveUser(user)
-                setCurrentUser(user)
-                return@withContext Result.success(user)
-            } else {
-                Log.w(TAG, "Supabase login error: ${supaResult.exceptionOrNull()?.message}")
-                // If Supabase is configured and reachable but rejected the credentials,
-                // don't silently fall through to a local-only "first time" account creation —
-                // that would let anyone bypass the real password check while offline-fallback
-                // data happens to be empty. Only fall through on network/config failure.
-                val failureMsg = supaResult.exceptionOrNull()?.message.orEmpty()
-                val looksLikeAuthRejection = failureMsg.contains("Invalid", ignoreCase = true) ||
-                    failureMsg.contains("credentials", ignoreCase = true)
-                if (looksLikeAuthRejection && prefs.getString("user_pwd_$cleanEmail", null) == null) {
-                    return@withContext Result.failure(Exception("Invalid email or password"))
-                }
-            }
-        }
-
-        // 2. Fallback to locally stored, salted+hashed credentials (offline resilience).
-        val savedCredential = prefs.getString("user_pwd_$cleanEmail", null)
-        if (savedCredential != null) {
-            if (verifyCredential(password, savedCredential)) {
-                val displayName = prefs.getString(
-                    "user_name_$cleanEmail",
-                    cleanEmail.substringBefore("@").replaceFirstChar { it.uppercase() }
-                ) ?: "Aurio Listener"
-                val user = UserAccount(email = cleanEmail, passwordHash = savedCredential, displayName = displayName)
-                setCurrentUser(user)
-                Result.success(user)
-            } else {
-                Result.failure(Exception("Invalid email or password"))
-            }
-        } else if (cleanEmail.isNotEmpty() && password.isNotEmpty() && !AuthConfig.isSupabaseConfigured) {
-            // First-time local-only account creation — only allowed when there's no cloud
-            // backend configured at all (pure offline/dev mode).
+    private suspend fun signIn(path: String, body: JSONObject): Result<UserAccount> =
+        AurioApi.post(path, body).mapCatching { answer ->
+            val profile = answer.getJSONObject("user")
+            val email = profile.getString("email")
+            val known = getSavedUserByEmail(email)
             val user = UserAccount(
-                email = cleanEmail,
-                passwordHash = encodeCredential(password),
-                displayName = cleanEmail.substringBefore("@").replaceFirstChar { it.uppercase() }
+                email = email,
+                displayName = profile.optString("display_name").ifBlank { email.substringBefore("@") },
+                photoUrl = known?.photoUrl?.ifBlank { null } ?: profile.optString("photo_url"),
+                isGoogleUser = profile.optBoolean("is_google"),
+                userId = profile.getString("id"),
+                username = profile.optString("username"),
+                bio = profile.optString("bio").ifBlank { UserAccount.DEFAULT_BIO },
+                phone = profile.optString("phone"),
+                memberSince = monthOf(profile.optString("created_at"))
             )
+            prefs.edit().putString(KEY_TOKEN, answer.getString("token")).apply()
+            AurioApi.token = answer.getString("token")
             saveUser(user)
             setCurrentUser(user)
-            Result.success(user)
-        } else {
-            Result.failure(Exception("Invalid email or password"))
+            user
         }
-    }
+
+    private fun monthOf(iso: String): String = runCatching {
+        java.time.OffsetDateTime.parse(iso)
+            .format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", java.util.Locale.ENGLISH))
+    }.getOrDefault("")
 
     /**
-     * Google Sign-In with real CredentialManager & Supabase OAuth bridge.
+     * Google sign-in. Google itself confirms who the person is, so if the Aurio server cannot be reached
+     * they can still use the app; only Listen Together needs the server.
      * @param activityContext MUST be an Activity context (not applicationContext).
      */
-    suspend fun loginWithGoogle(
-        activityContext: Context,
-        fallbackEmail: String = "google.user@aurio.app",
-        fallbackDisplayName: String = "Google Explorer"
-    ): Result<UserAccount> = withContext(Dispatchers.Main) {
-        try {
-            // Attempt native Google Credential Manager flow with Activity context
-            val googleResult = googleAuthManager.signInWithGoogle(activityContext)
-            if (googleResult.isSuccess) {
-                val googleData = googleResult.getOrThrow()
-                var supabaseId = ""
+    suspend fun loginWithGoogle(activityContext: Context): Result<UserAccount> {
+        val google = googleAuthManager.signInWithGoogle(activityContext).getOrElse { return Result.failure(it) }
+        signIn("/auth/google", JSONObject().put("id_token", google.idToken)).onSuccess { return Result.success(it) }
+            .onFailure { Log.w(TAG, "Server sign-in after Google failed: ${it.message}") }
 
-                // Bridge to Supabase if configured
-                if (AuthConfig.isSupabaseConfigured && googleData.idToken.isNotBlank()) {
-                    withContext(Dispatchers.IO) {
-                        val supaOAuth = supabaseClient.signInWithIdToken("google", googleData.idToken)
-                        supaOAuth.onSuccess { session ->
-                            supabaseId = session.userId
-                        }
-                    }
-                }
-
-                val existingUser = getSavedUserByEmail(googleData.email)
-                val finalDisplayName = existingUser?.displayName?.takeIf { it.isNotBlank() && it != "Aurio User" }
-                    ?: googleData.displayName
-                    ?: googleData.email.substringBefore("@")
-
-                val finalPhoto = existingUser?.photoUrl?.takeIf { it.isNotBlank() }
-                    ?: googleData.profilePictureUri.orEmpty()
-
-                val finalUsername = existingUser?.username?.takeIf { it.isNotBlank() }
-                    ?: "@${googleData.email.substringBefore("@")}"
-
-                val finalBio = existingUser?.bio?.takeIf { it.isNotBlank() }
-                    ?: "Good Music • Better Moods • Always 🎧"
-
-                val finalPhone = existingUser?.phone.orEmpty()
-                val finalMemberSince = existingUser?.memberSince ?: "September 2024"
-
-                val user = UserAccount(
-                    email = googleData.email,
-                    displayName = finalDisplayName,
-                    photoUrl = finalPhoto,
-                    isGoogleUser = true,
-                    supabaseId = if (supabaseId.isNotBlank()) supabaseId else (existingUser?.supabaseId ?: ""),
-                    username = finalUsername,
-                    bio = finalBio,
-                    phone = finalPhone,
-                    memberSince = finalMemberSince
-                )
-                saveUser(user)
-                setCurrentUser(user)
-                return@withContext Result.success(user)
-            } else {
-                Log.w(TAG, "Google sign in via CredentialManager fell back: ${googleResult.exceptionOrNull()?.message}")
-                return@withContext Result.failure(googleResult.exceptionOrNull() ?: Exception("Google sign-in failed"))
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Exception in loginWithGoogle", e)
-            return@withContext Result.failure(e)
-        }
+        val known = getSavedUserByEmail(google.email)
+        val name = google.email.substringBefore("@")
+        val user = (known ?: UserAccount(email = google.email.lowercase(), username = "@$name")).copy(
+            displayName = known?.displayName?.takeIf { it.isNotBlank() && it != "Aurio User" }
+                ?: google.displayName ?: name,
+            photoUrl = known?.photoUrl?.ifBlank { null } ?: google.profilePictureUri.orEmpty(),
+            isGoogleUser = true
+        )
+        saveUser(user)
+        setCurrentUser(user)
+        return Result.success(user)
     }
 
     private val _currentUserFlow = kotlinx.coroutines.flow.MutableStateFlow<UserAccount?>(null)
     val currentUserFlow: kotlinx.coroutines.flow.StateFlow<UserAccount?> = _currentUserFlow.asStateFlow()
 
     init {
+        AurioApi.token = prefs.getString(KEY_TOKEN, "").orEmpty()
         _currentUserFlow.value = getCurrentUser()
     }
 
@@ -378,18 +148,16 @@ class AuthRepository(private val context: Context) {
         val isGoogle = prefs.getBoolean("user_is_google_$cleanEmail", false)
         val photoUrl = prefs.getString("user_photo_$cleanEmail", "") ?: ""
         val username = prefs.getString("user_handle_$cleanEmail", "@${cleanEmail.substringBefore("@")}") ?: "@${cleanEmail.substringBefore("@")}"
-        val bio = prefs.getString("user_bio_$cleanEmail", "Good Music • Better Moods • Always 🎧") ?: "Good Music • Better Moods • Always 🎧"
+        val bio = prefs.getString("user_bio_$cleanEmail", UserAccount.DEFAULT_BIO) ?: UserAccount.DEFAULT_BIO
         val phone = prefs.getString("user_phone_$cleanEmail", "") ?: ""
-        val memberSince = prefs.getString("user_member_since_$cleanEmail", "September 2024") ?: "September 2024"
-        val supabaseId = prefs.getString("user_supabase_id_$cleanEmail", "") ?: ""
-        val passwordHash = prefs.getString("user_pwd_$cleanEmail", "") ?: ""
+        val memberSince = prefs.getString("user_member_since_$cleanEmail", "") ?: ""
+        val userId = prefs.getString("user_supabase_id_$cleanEmail", "") ?: ""
         return UserAccount(
             email = cleanEmail,
-            passwordHash = passwordHash,
             displayName = displayName,
             photoUrl = photoUrl,
             isGoogleUser = isGoogle,
-            supabaseId = supabaseId,
+            userId = userId,
             username = username,
             bio = bio,
             phone = phone,
@@ -430,8 +198,8 @@ class AuthRepository(private val context: Context) {
         phone: String = "",
         photoUrl: String? = null
     ): UserAccount {
-        val current = getCurrentUser() ?: UserAccount(
-            email = "user@aurio.app",
+        val current = getCurrentUser() ?: return UserAccount(
+            email = "",
             displayName = displayName,
             username = username,
             bio = bio,
@@ -448,11 +216,21 @@ class AuthRepository(private val context: Context) {
         )
         saveUser(updated)
         setCurrentUser(updated)
+        if (AurioApi.token.isNotBlank()) {
+            scope.launch {
+                AurioApi.patch("/me", JSONObject().apply {
+                    put("display_name", updated.displayName.take(60))
+                    put("username", updated.username.take(40))
+                    put("bio", updated.bio.take(200))
+                    put("phone", updated.phone.take(30))
+                }).onFailure { Log.w(TAG, "Profile not saved online: ${it.message}") }
+            }
+        }
         return updated
     }
 
     fun updateUserAvatar(photoUriOrPath: String): UserAccount {
-        val current = getCurrentUser() ?: UserAccount(email = "user@aurio.app", photoUrl = photoUriOrPath)
+        val current = getCurrentUser() ?: return UserAccount(email = "", photoUrl = photoUriOrPath)
         val permanentPhoto = persistAvatarImage(photoUriOrPath, current.email)
         val updated = current.copy(photoUrl = permanentPhoto)
         saveUser(updated)
@@ -461,7 +239,12 @@ class AuthRepository(private val context: Context) {
     }
 
     fun logout() {
-        prefs.edit().remove("current_logged_in_email").apply()
+        val oldToken = AurioApi.token
+        prefs.edit().remove("current_logged_in_email").remove(KEY_TOKEN).apply()
+        if (oldToken.isNotBlank()) scope.launch {
+            AurioApi.logout(oldToken)
+        }
+        AurioApi.token = ""
         _currentUserFlow.value = null
     }
 
@@ -474,11 +257,11 @@ class AuthRepository(private val context: Context) {
 
     private fun saveUser(user: UserAccount) {
         prefs.edit()
-            .putString("user_pwd_${user.email}", user.passwordHash)
+            .remove("user_pwd_${user.email}") // older versions kept a password hash here
             .putString("user_name_${user.email}", user.displayName)
             .putString("user_photo_${user.email}", user.photoUrl)
             .putBoolean("user_is_google_${user.email}", user.isGoogleUser)
-            .putString("user_supabase_id_${user.email}", user.supabaseId)
+            .putString("user_supabase_id_${user.email}", user.userId)
             .putString("user_handle_${user.email}", user.username.ifBlank { "@${user.email.substringBefore("@")}" })
             .putString("user_bio_${user.email}", user.bio)
             .putString("user_phone_${user.email}", user.phone)

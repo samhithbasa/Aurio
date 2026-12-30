@@ -57,10 +57,9 @@ class MobileEchoCanceller private constructor(
         }
     }
 
-    fun setEstimatedDelayMs(delayMs: Int) {
-        if (nativeHandle != 0L) {
-            nativeSetDelayMs(nativeHandle, delayMs)
-        }
+    /** The player's own volume (0..1), so ducking the music does not confuse the echo model. */
+    fun setPlaybackGain(gain: Float) {
+        if (nativeHandle != 0L) nativeSetPlaybackGain(nativeHandle, gain)
     }
 
     fun reset() {
@@ -89,7 +88,7 @@ class MobileEchoCanceller private constructor(
         cleanOut: ShortArray, outOffset: Int,
         length: Int
     )
-    private external fun nativeSetDelayMs(handle: Long, delayMs: Int)
+    private external fun nativeSetPlaybackGain(handle: Long, gain: Float)
     private external fun nativeReset(handle: Long)
     private external fun nativeRelease(handle: Long)
 

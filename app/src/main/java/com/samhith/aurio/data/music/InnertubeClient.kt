@@ -348,7 +348,7 @@ class InnertubeClient private constructor() {
                         name = name,
                         imageUrl = image,
                         genre = if (role.isNotBlank()) role else "Music Artist",
-                        monthlyListeners = "${(20..95).random()}M+"
+                        monthlyListeners = ""
                     )
                 )
             }
@@ -463,7 +463,7 @@ class InnertubeClient private constructor() {
                     if (name.isBlank()) continue
 
                     var genre = "Artist"
-                    var monthlyListeners = "50M+"
+                    var monthlyListeners = ""
                     if (flexColumns.length() > 1) {
                         val subText = extractRunsText(
                             flexColumns.optJSONObject(1)
@@ -471,7 +471,7 @@ class InnertubeClient private constructor() {
                                 ?.optJSONObject("text")
                         )
                         if (subText.contains("monthly", ignoreCase = true) || subText.contains("subscribers", ignoreCase = true)) {
-                            monthlyListeners = subText.substringAfter("•").trim().ifBlank { "50M+" }
+                            monthlyListeners = subText.substringAfter("•").trim()
                         }
                         if (subText.isNotBlank()) {
                             genre = subText.substringBefore("•").trim().ifBlank { "Artist" }
@@ -637,6 +637,26 @@ class InnertubeClient private constructor() {
                 override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) { response.close() }
             })
         } catch (_: Exception) {}
+    }
+
+    /** The songs inside a playlist or album. Empty when this service does not know it. */
+    suspend fun getPlaylistSongs(playlist: PlaylistItem): List<SongItem> = withContext(Dispatchers.IO) {
+        if (playlist.id.isEmpty() || !playlist.id.all(Char::isDigit)) return@withContext emptyList()
+        val what = if (playlist.type == "Album") "content.getAlbumDetails&albumid=" else "playlist.getDetails&listid="
+        try {
+            val request = Request.Builder()
+                .url("$SAAVN_BASE?__call=$what${playlist.id}&_format=json&_marker=0&api_version=4&ctx=android&n=100")
+                .header("User-Agent", "Mozilla/5.0")
+                .build()
+            httpClient.newCall(request).execute().use { response ->
+                val json = JSONObject(response.body?.string().orEmpty())
+                val rows = json.optJSONArray("list") ?: json.optJSONArray("songs") ?: JSONArray()
+                List(rows.length()) { rows.optJSONObject(it) }.filterNotNull().mapNotNull(::parseSaavnSongItem)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Playlist '${playlist.title}' could not be opened: ${e.message}")
+            emptyList()
+        }
     }
 
     private fun parseSaavnSongItem(item: JSONObject): SongItem? {

@@ -53,8 +53,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.samhith.aurio.ui.theme.ClaySheet
 import com.samhith.aurio.data.auth.UserAccount
-import com.samhith.aurio.data.room.MockRoomData
 import com.samhith.aurio.data.room.Room
 import com.samhith.aurio.data.room.RoomRepository
 import com.samhith.aurio.ui.theme.ClayCardGradient
@@ -90,6 +90,7 @@ fun CreateRoomDialog(
     val maxChars = 30
     val scope = rememberCoroutineScope()
     val repository = remember { RoomRepository.getInstance() }
+    val context = androidx.compose.ui.platform.LocalContext.current
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -101,7 +102,7 @@ fun CreateRoomDialog(
                 .clayCard(
                     cornerRadius = 28.dp,
                     elevation = 16.dp,
-                    gradient = ClayCardGradient
+                    backgroundColor = ClaySheet
                 )
                 .padding(24.dp)
         ) {
@@ -239,7 +240,7 @@ fun CreateRoomDialog(
                     ClayVisibilityCard(
                         icon = Icons.Default.Lock,
                         title = "Private",
-                        description = "Only people with the invite link can join",
+                        description = "Only people with the invite code can join",
                         isSelected = !isPublic,
                         onClick = { isPublic = false },
                         modifier = Modifier.weight(1f)
@@ -294,23 +295,11 @@ fun CreateRoomDialog(
                                     val result = repository.createRoom(
                                         name = roomName.trim(),
                                         isPublic = isPublic,
-                                        host = user,
                                         tags = listOf("Live", if (isPublic) "Public" else "Private")
                                     )
                                     isCreating = false
-                                    result.onSuccess { createdRoom ->
-                                        onCreate(createdRoom)
-                                    }.onFailure {
-                                        val fallbackRoom = Room(
-                                            id = "user_room_${System.currentTimeMillis()}",
-                                            name = roomName.trim(),
-                                            isPublic = isPublic,
-                                            hostName = user?.displayName?.ifBlank { "You" } ?: "You",
-                                            listenerCount = 1,
-                                            tags = listOf("Live"),
-                                            code = MockRoomData.generateRoomCode()
-                                        )
-                                        onCreate(fallbackRoom)
+                                    result.onSuccess(onCreate).onFailure { error ->
+                                        android.widget.Toast.makeText(context, error.message, android.widget.Toast.LENGTH_LONG).show()
                                     }
                                 }
                             }

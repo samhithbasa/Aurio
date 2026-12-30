@@ -140,13 +140,11 @@ class PlaybackReferenceAudioProcessor(
         resamplePhase = 0.0
         lastMonoSample = 0.0f
         hasLastSample = false
-        echoCanceller.reset()
     }
 
     override fun onReset() {
         resamplePhase = 0.0
         lastMonoSample = 0.0f
         hasLastSample = false
-        echoCanceller.reset()
     }
 }

@@ -588,29 +588,6 @@ class LibraryRepository private constructor() {
         }
     }
 
-    // ═══════════════════════════════════════════════════════════════
-    // ─── Sync with AudioPlayerManager ─────────────────────────────
-    // ═══════════════════════════════════════════════════════════════
-
-    /**
-     * Called from AudioPlayerManager to keep liked song IDs in sync bidirectionally.
-     */
-    fun syncLikedSongIdsFromPlayer(playerIds: Set<String>) {
-        // If player has IDs we don't know about, we can't reconstruct SongItem
-        // This only removes songs that player says are no longer liked
-        val currentIds = _likedSongIds.value
-        if (currentIds != playerIds) {
-            val removedIds = currentIds - playerIds
-            if (removedIds.isNotEmpty()) {
-                val currentSongs = _likedSongs.value.toMutableList()
-                currentSongs.removeAll { it.id in removedIds }
-                _likedSongs.value = currentSongs
-                _likedSongIds.value = playerIds
-                persistLikedSongs()
-            }
-        }
-    }
-
     companion object {
         @Volatile
         private var instance: LibraryRepository? = null

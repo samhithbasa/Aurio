@@ -31,10 +31,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${getSecret("GOOGLE_WEB_CLIENT_ID")}\"")
-        buildConfigField("String", "RESEND_API_KEY", "\"${getSecret("RESEND_API_KEY")}\"")
-        buildConfigField("String", "SENDER_EMAIL", "\"${getSecret("SENDER_EMAIL")}\"")
-        buildConfigField("String", "SUPABASE_URL", "\"${getSecret("SUPABASE_URL")}\"")
-        buildConfigField("String", "SUPABASE_ANON_KEY", "\"${getSecret("SUPABASE_ANON_KEY")}\"")
+        // Address of the Python app in /server, for example https://my-aurio.onrender.com
+        buildConfigField("String", "AURIO_SERVER_URL", "\"${getSecret("AURIO_SERVER_URL")}\"")
 
         externalNativeBuild {
             cmake {
@@ -71,9 +69,6 @@ android {
         compose = true
         buildConfig = true
     }
-    androidResources {
-        noCompress += listOf("tflite")
-    }
     testOptions {
         unitTests.isReturnDefaultValues = true
     }
@@ -102,8 +97,6 @@ dependencies {
     implementation(libs.coil.network.okhttp)
 
     // Voice & Wake Word ("Hey Melo") - Ultra-lightweight custom TFLite
-    implementation(libs.tensorflow.lite)
-    implementation(libs.tensorflow.lite.support)
 
     testImplementation(libs.junit)
     testImplementation("org.json:json:20240303")

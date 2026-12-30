@@ -63,6 +63,7 @@ import com.samhith.aurio.data.room.SongRequest
 import com.samhith.aurio.data.room.SongRequestStatus
 import com.samhith.aurio.data.room.SongRequestType
 import com.samhith.aurio.ui.auth.aurioGlow
+import com.samhith.aurio.ui.theme.ClaySheet
 import com.samhith.aurio.ui.theme.ClayBackground
 import com.samhith.aurio.ui.theme.ClayLabel
 import com.samhith.aurio.ui.theme.ClaySecondaryLabel
@@ -109,13 +110,12 @@ fun RoomChatDialog(
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            ClaySurface,
-                            ClayBackground
+                            ClaySheet,
+                            ClaySheet
                         )
                     )
                 )
                 .border(1.2.dp, ClayInset, RoundedCornerShape(28.dp))
-                .aurioGlow(ClayPrimary, alpha = 0.35f, blurRadius = 24.dp)
                 .padding(18.dp)
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
@@ -198,8 +198,8 @@ fun RoomChatDialog(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             items(messages) { msg ->
-                                val isSelf = msg.senderId == currentUserId || msg.senderName == "You"
-                                val isSystem = msg.senderId == "system" || msg.senderName == "Aurio"
+                                val isSelf = msg.senderId == currentUserId
+                                val isSystem = msg.senderId == "system"
 
                                 // Check if this message contains a song request
                                 val songRequest = SongRequest.fromMessageText(msg.text)

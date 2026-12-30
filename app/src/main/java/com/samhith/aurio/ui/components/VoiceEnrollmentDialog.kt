@@ -37,7 +37,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -56,8 +55,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
+import com.samhith.aurio.ui.theme.ClaySheet
 import com.samhith.aurio.data.voice.VoiceAssistantManager
-import com.samhith.aurio.data.voice.VoiceProfileManager
 import com.samhith.aurio.ui.theme.ClayCard
 import com.samhith.aurio.ui.theme.ClayInset
 import com.samhith.aurio.ui.theme.ClayLabel
@@ -67,13 +66,8 @@ import com.samhith.aurio.ui.theme.ClayPrimary
 import com.samhith.aurio.ui.theme.ClaySecondaryLabel
 
 /**
- * Premium 3-Step Voice Enrollment Dialog.
- * 
- * Takes the user's voice pattern on first app launch or profile setup:
- * 1. Prompts the user to say "Hey Melo" 3 times.
- * 2. Captures 16x96 AST acoustic embeddings at each confirmed detection peak.
- * 3. Enrolls the normalized centroid voiceprint into VoiceProfileManager.
- * 4. Calibrates personal match threshold so the assistant only responds to the owner.
+ * Checks that this phone hears "Hey Melo": the listener says it three times and sees each one counted.
+ * Nothing is stored; the wake model already knows the phrase in many voices.
  */
 @Composable
 fun VoiceEnrollmentDialog(
@@ -81,14 +75,12 @@ fun VoiceEnrollmentDialog(
     onEnrollmentComplete: () -> Unit
 ) {
     val context = LocalContext.current
-    val voiceProfileManager = remember { VoiceProfileManager.getInstance(context) }
+    val settings = remember { com.samhith.aurio.data.settings.AppSettingsManager.getInstance(context) }
     val assistantManager = remember { VoiceAssistantManager.getInstance(context) }
     val engine = assistantManager.wakeWordEngine
 
     var currentStep by remember { mutableIntStateOf(1) } // 1, 2, 3, or 4 (Done)
-    val capturedSamples = remember { mutableStateListOf<FloatArray>() }
     var statusText by remember { mutableStateOf("Listening for 'Hey Melo'...") }
-    var isProcessing by remember { mutableStateOf(false) }
 
     // Pulse animation for mic orb
     val pulseScale = remember { Animatable(1f) }
@@ -124,33 +116,17 @@ fun VoiceEnrollmentDialog(
             permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         } else {
             assistantManager.startListening()
-            engine.onEnrollmentSampleCaptured = { embedding ->
-                if (currentStep in 1..3 && !isProcessing) {
-                    isProcessing = true
-                    capturedSamples.add(embedding)
-
-                    if (currentStep < 3) {
-                        currentStep += 1
-                        statusText = "Sample ${currentStep - 1} captured! Say 'Hey Melo' again"
-                        isProcessing = false
-                    } else {
-                        // Step 3 captured! Enroll centroid voiceprint
-                        currentStep = 4
-                        statusText = "Personalizing your voice model..."
-                        val success = voiceProfileManager.enroll(capturedSamples.toList())
-                        if (success) {
-                            statusText = "Voice Match Setup Complete!"
-                        } else {
-                            statusText = "Enrollment failed, please retry"
-                        }
-                        isProcessing = false
-                    }
+            engine.onSetupHeard = {
+                if (currentStep < 4) {
+                    currentStep += 1
+                    statusText = if (currentStep < 4) "Heard you! Try it slower, or from further away" else "Hey Melo is ready"
                 }
             }
         }
 
         onDispose {
-            engine.onEnrollmentSampleCaptured = null
+            engine.onSetupHeard = null
+            if (!settings.isHeyMeloEnabled.value) assistantManager.stopListening()
         }
     }
 
@@ -174,7 +150,7 @@ fun VoiceEnrollmentDialog(
                 modifier = Modifier
                     .fillMaxWidth(0.90f)
                     .clip(RoundedCornerShape(28.dp))
-                    .background(ClayCard)
+                    .background(ClaySheet)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -190,7 +166,7 @@ fun VoiceEnrollmentDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Voice Match Setup",
+                        text = "Hey Melo setup",
                         color = ClayLabel,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
@@ -288,7 +264,7 @@ fun VoiceEnrollmentDialog(
                     1 -> "Say \"Hey Melo\" in your natural voice"
                     2 -> "Say \"Hey Melo\" once more"
                     3 -> "One last time, say \"Hey Melo\""
-                    else -> "You're all set! Aurio will now only respond to you."
+                    else -> "You're all set! Say \"Hey Melo\" any time."
                 }
 
                 Text(
@@ -336,7 +312,7 @@ fun VoiceEnrollmentDialog(
                     }
                 } else {
                     Text(
-                        text = "100% on-device • Strangers and music cannot wake your assistant",
+                        text = "Listening happens only on this phone. Nothing is recorded or sent.",
                         color = ClaySecondaryLabel.copy(alpha = 0.7f),
                         fontSize = 11.5.sp,
                         textAlign = TextAlign.Center,

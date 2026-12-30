@@ -44,6 +44,7 @@ import coil3.SingletonImageLoader
 import coil3.asDrawable
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
+import com.samhith.aurio.data.settings.AppSettingsManager
 import com.samhith.aurio.MainActivity
 import com.samhith.aurio.data.music.SongItem
 import com.samhith.aurio.ui.components.highResArtworkUrl
@@ -228,13 +229,8 @@ class AurioDynamicIslandOverlayManager private constructor(private val context: 
         }
     }
 
-    fun hasOverlayPermission(): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            Settings.canDrawOverlays(context)
-        } else {
-            true
-        }
-    }
+    fun hasOverlayPermission(): Boolean =
+        AppSettingsManager.getInstance(context).isFloatingPlayerEnabled.value && Settings.canDrawOverlays(context)
 
     @SuppressLint("ClickableViewAccessibility")
     fun showOverlay() {

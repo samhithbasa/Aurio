@@ -60,6 +60,7 @@ import com.samhith.aurio.data.lyrics.SongLyrics
 import com.samhith.aurio.data.music.SongItem
 import com.samhith.aurio.ui.auth.aurioGlow
 import kotlinx.coroutines.launch
+import com.samhith.aurio.ui.theme.ClaySheet
 import com.samhith.aurio.ui.theme.ClayBackground
 import com.samhith.aurio.ui.theme.ClayLabel
 import com.samhith.aurio.ui.theme.ClaySecondaryLabel
@@ -110,7 +111,7 @@ fun LyricsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = ClaySurface.copy(alpha = 0.97f),
+        containerColor = ClaySheet,
         dragHandle = null,
         modifier = modifier
     ) {
@@ -121,9 +122,9 @@ fun LyricsSheet(
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            ClaySurface.copy(alpha = 0.96f),
-                            ClayBackground.copy(alpha = 0.98f),
-                            ClayBackground
+                            ClaySheet,
+                            ClaySheet,
+                            ClaySheet
                         )
                     )
                 )

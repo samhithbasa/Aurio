@@ -38,6 +38,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import androidx.activity.compose.BackHandler
 import com.samhith.aurio.data.auth.AuthRepository
 import kotlinx.coroutines.launch
 import com.samhith.aurio.ui.theme.ClayPrimary
@@ -60,7 +61,7 @@ enum class SignUpStep {
 fun AuthCardContainer(
     onLoginSuccess: (String, String) -> Unit,
     onGoogleLogin: () -> Unit,
-    onRegistrationComplete: () -> Unit,
+    onRegistrationComplete: (String) -> Unit,
     logoBitmap: ImageBitmap?,
     modifier: Modifier = Modifier
 ) {
@@ -72,7 +73,26 @@ fun AuthCardContainer(
     var signUpStep by remember { mutableStateOf(SignUpStep.FORM) }
     var registeredEmail by remember { mutableStateOf("") }
     var registeredPassword by remember { mutableStateOf("") }
-    var otpDispatchResult by remember { mutableStateOf<com.samhith.aurio.data.auth.OtpDispatchResult?>(null) }
+    var isSending by remember { mutableStateOf(false) }
+    var showResetDialog by remember { mutableStateOf(false) }
+
+    fun say(message: String?) =
+        android.widget.Toast.makeText(context, message ?: "Something went wrong", android.widget.Toast.LENGTH_LONG).show()
+
+    if (showResetDialog) {
+        ResetPasswordDialog(
+            initialEmail = registeredEmail,
+            onDismiss = { showResetDialog = false },
+            onDone = {
+                showResetDialog = false
+                onRegistrationComplete("Password changed. Welcome back 🎵")
+            }
+        )
+    }
+
+    BackHandler(enabled = currentMode != AuthScreenMode.LOGIN) {
+        if (signUpStep == SignUpStep.OTP) signUpStep = SignUpStep.FORM else currentMode = AuthScreenMode.LOGIN
+    }
 
     // 180° 3D Horizontal Flip Animation (rotation on Y axis)
     val rotationAngle by animateFloatAsState(
@@ -171,7 +191,7 @@ fun AuthCardContainer(
                     onLoginClick = onLoginSuccess,
                     onGoogleLoginClick = onGoogleLogin,
                     onForgotPasswordClick = {
-                        // Handled or future forgot password
+                        showResetDialog = true
                     }
                 )
             } else {
@@ -200,28 +220,29 @@ fun AuthCardContainer(
                                         registeredEmail = email
                                         registeredPassword = pass
                                         scope.launch {
-                                            val result = authRepository.requestOtp(email)
-                                            otpDispatchResult = result
-                                            signUpStep = SignUpStep.OTP
+                                            isSending = true
+                                            authRepository.requestCode(email)
+                                                .onSuccess { signUpStep = SignUpStep.OTP }
+                                                .onFailure { say(it.message) }
+                                            isSending = false
                                         }
                                     },
+                                    isSending = isSending,
+                                    initialEmail = registeredEmail,
                                     onGoogleSignUpClick = onGoogleLogin
                                 )
                             }
                             SignUpStep.OTP -> {
                                 OtpVerificationView(
                                     email = registeredEmail,
-                                    otpCode = otpDispatchResult?.otpCode,
-                                    isEmailDelivered = otpDispatchResult?.isDeliveredViaEmail == true,
-                                    deliveryNote = otpDispatchResult?.deliveryMessage.orEmpty(),
                                     onBackClick = {
                                         signUpStep = SignUpStep.FORM
                                     },
                                     onVerifyOtp = { otpCode, callback ->
                                         scope.launch {
-                                            val result = authRepository.verifyOtpAndRegister(
+                                            val result = authRepository.register(
                                                 email = registeredEmail,
-                                                otp = otpCode,
+                                                code = otpCode,
                                                 password = registeredPassword
                                             )
                                             callback(result.isSuccess, result.exceptionOrNull()?.message)
@@ -229,16 +250,13 @@ fun AuthCardContainer(
                                     },
                                     onResendOtp = {
                                         scope.launch {
-                                            val newResult = authRepository.requestOtp(registeredEmail)
-                                            otpDispatchResult = newResult
+                                            authRepository.requestCode(registeredEmail)
+                                                .onSuccess { say("A new code is on its way") }
+                                                .onFailure { say(it.message) }
                                         }
                                     },
                                     onVerificationSuccess = {
-                                        // Show Bottom Notification Banner: "Registration successful! Welcome to Aurio 🎵"
-                                        onRegistrationComplete()
-                                        // Flip back to login with prefilled email
-                                        currentMode = AuthScreenMode.LOGIN
-                                        signUpStep = SignUpStep.FORM
+                                        onRegistrationComplete("Registration successful! Welcome to Aurio 🎵")
                                     }
                                 )
                             }

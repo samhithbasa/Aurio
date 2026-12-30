@@ -1,73 +1,89 @@
-// VoiceCanceller: High-Performance On-Device Acoustic Echo Cancellation (AEC)
+// Removes the phone's own music from the microphone, so a voice can be heard over it.
 #ifndef VOICECANCELLER_ECHO_CANCELLER_H_
 #define VOICECANCELLER_ECHO_CANCELLER_H_
 
-#include <vector>
-#include <cmath>
-#include <algorithm>
+#include <atomic>
 #include <cstdint>
-#include <cstring>
 #include <mutex>
+#include <vector>
+
+#include "fft.h"
 
 namespace voicecanceller {
 
+// Works at 16 kHz in blocks of 256 samples (16 ms).
+//
+// 1. Alignment. The player hands over sound long before it is heard and in uneven bursts, so "how long ago
+//    was this written" is useless. Speaker and microphone share one clock though, so the distance between
+//    "sample number written" and "sample number recorded" stays fixed while music plays. It is found by
+//    comparing one second of microphone with the last seconds of music.
+// 2. Two adaptive filters learn the path speaker -> room -> microphone. One always learns; the other, which
+//    is the one used, takes over its values only when they are proven better. A voice can therefore never
+//    spoil the filter in use.
+// 3. What is still left of the music is turned down per frequency.
 class EchoCanceller {
 public:
-    EchoCanceller(int sample_rate = 16000, int frame_size = 1280, int filter_length_ms = 24);
-    ~EchoCanceller();
+    explicit EchoCanceller(int sample_rate = 16000, int frame_size = 1280, int filter_length_ms = 0);
 
-    // Ingests playback reference PCM (sound coming out of phone speakers)
-    void FeedRender(const int16_t* render_pcm, int num_samples);
-
-    // Ingests microphone capture PCM and writes echo-cancelled voice PCM to clean_out
-    void ProcessCapture(const int16_t* capture_pcm, int16_t* clean_out, int num_samples);
-
+    void FeedRender(const int16_t* pcm, int count);
+    void ProcessCapture(const int16_t* capture, int16_t* clean, int count);
+    void SetPlaybackGain(float gain) { gain_target_.store(gain); }
     void Reset();
-    void SetEstimatedDelayMs(int delay_ms);
+
+    // For tests and logs: distance found, or -1 while still searching
+    int AlignmentAgeMs() const { return aligned_ ? static_cast<int>((written_ - captured_ - offset_) / 16) : -1; }
 
 private:
-    static constexpr int RING_SIZE = 32000;   // 2.0 seconds @ 16kHz
-    static constexpr int FILTER_TAPS = 384;   // 24ms linear acoustic path model
-    static constexpr int NUM_SUBBANDS = 16;
+    static constexpr int kBlock = 256;
+    static constexpr int kFft = 512;
+    static constexpr int kBins = kFft / 2 + 1;
+    static constexpr int kParts = 7;                 // 112 ms of room
+    static constexpr int64_t kRing = 1 << 16;        // 4 s of music
+    static constexpr int kSearch = 1 << 15;          // 2 s per search
+    static constexpr int kSearchMic = 12000;         // 0.75 s of microphone
+    static constexpr int kLead = 64;                 // the echo may start this much earlier than found
 
-    int sample_rate_;
-    int frame_size_;
-    int delay_samples_;              // Dynamically estimated playback-to-mic transit delay
-    int delay_estimator_counter_;
+    using Spectrum = std::vector<aurio::Bin>;
 
-    int render_idle_samples_;
-    int capture_idle_samples_;
+    void Block(const float* mic, float* out);
+    void Align();
+    void ClearFilters();
 
-    std::mutex render_mutex_;
-    std::vector<float> render_ring_;
-    int render_write_idx_;
+    aurio::Fft fft_{kFft};
+    aurio::Fft search_{kSearch};
 
-    // Primary Stage: Adaptive NLMS Linear Filter
-    std::vector<float> filter_weights_;
-    float step_size_;
-    float regularization_;
-    float filter_energy_;            // Sum of squared weights to detect convergence state
+    std::mutex mutex_;                               // guards ring_ and written_
+    std::vector<float> ring_;
+    int64_t written_ = 0;
+    int64_t written_at_last_capture_ = 0;
+    int64_t still_since_ = 0;
+    std::atomic<float> gain_target_{1.0f};
+    float gain_ = 1.0f;
 
-    // Preallocated internal audio buffers (Zero-allocation audio loop)
-    std::vector<float> d_buf_;
-    std::vector<float> ref_buf_;
-    std::vector<float> linear_err_;
+    std::vector<float> mic_history_;
+    int64_t captured_ = 0;
+    int64_t next_search_ = 0;
+    int64_t heard_since_ = 0;                        // music has been flowing since this microphone sample
+    int64_t offset_ = 0;                             // music sample = microphone sample + offset_
+    int64_t candidate_ = 0;
+    int candidate_votes_ = 0;
+    bool aligned_ = false;
 
-    // 2nd-order Butterworth High-Pass Filter (80 Hz @ 16kHz)
-    // Strips sub-audible DC, handling thumps, and mechanical subwoofer vibration (<80Hz)
-    // while preserving 100% of human voice fundamental frequencies (>85Hz)
-    float hpf_x1_;
-    float hpf_x2_;
-    float hpf_y1_;
-    float hpf_y2_;
+    std::vector<float> in_, out_;                    // turns any chunk size into blocks
+    float hp_x1_ = 0, hp_x2_ = 0, hp_y1_ = 0, hp_y2_ = 0;
 
-    // Conservative Secondary Stage: Post-AEC Residual Echo Suppression
-    float res_alpha_;
-    float res_beta_;
+    std::vector<float> ref_;                         // last 512 music samples
+    std::vector<Spectrum> x_;                        // music spectra, newest at x_pos_
+    int x_pos_ = 0;
+    std::vector<Spectrum> used_, learning_;
+    std::vector<float> power_;
+    float err_used_ = 0, err_learning_ = 0, err_mic_ = 0;
+    int better_ = 0;
 
-    void EstimateDelay(const float* capture, int num_samples);
+    std::vector<float> leak_, keep_;                 // leftover music per frequency, smoothed gain
+    std::vector<float> window_, mic_last_, err_last_, echo_last_, overlap_;
 };
 
-} // namespace voicecanceller
+}  // namespace voicecanceller
 
-#endif // VOICECANCELLER_ECHO_CANCELLER_H_
+#endif  // VOICECANCELLER_ECHO_CANCELLER_H_

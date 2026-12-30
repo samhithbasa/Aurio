@@ -33,14 +33,14 @@ class EqualizerManager private constructor(private val context: Context) {
     private var bassBoost: BassBoost? = null
     private var currentAudioSessionId: Int = 0
 
-    private val _isEnabled = MutableStateFlow(prefs.getBoolean("eq_enabled", true))
+    private val _isEnabled = MutableStateFlow(prefs.getBoolean("eq_enabled", false))
     val isEnabled: StateFlow<Boolean> = _isEnabled.asStateFlow()
 
     private val _currentPreset = MutableStateFlow(
         try {
-            EqualizerPreset.valueOf(prefs.getString("eq_preset", EqualizerPreset.POP.name) ?: EqualizerPreset.POP.name)
+            EqualizerPreset.valueOf(prefs.getString("eq_preset", null) ?: EqualizerPreset.FLAT.name)
         } catch (_: Exception) {
-            EqualizerPreset.POP
+            EqualizerPreset.FLAT
         }
     )
     val currentPreset: StateFlow<EqualizerPreset> = _currentPreset.asStateFlow()
@@ -48,16 +48,16 @@ class EqualizerManager private constructor(private val context: Context) {
     // 5 Bands: 60Hz, 230Hz, 910Hz, 3.6kHz, 14kHz (normalized -10 to +10 dB)
     private val _bandLevels = MutableStateFlow(
         listOf(
-            prefs.getInt("eq_band_0", 2),
-            prefs.getInt("eq_band_1", 4),
-            prefs.getInt("eq_band_2", 1),
-            prefs.getInt("eq_band_3", 3),
-            prefs.getInt("eq_band_4", 5)
+            prefs.getInt("eq_band_0", 0),
+            prefs.getInt("eq_band_1", 0),
+            prefs.getInt("eq_band_2", 0),
+            prefs.getInt("eq_band_3", 0),
+            prefs.getInt("eq_band_4", 0)
         )
     )
     val bandLevels: StateFlow<List<Int>> = _bandLevels.asStateFlow()
 
-    private val _bassBoostLevel = MutableStateFlow(prefs.getInt("eq_bass_boost", 65)) // 0..100 %
+    private val _bassBoostLevel = MutableStateFlow(prefs.getInt("eq_bass_boost", 0)) // 0..100 %
     val bassBoostLevel: StateFlow<Int> = _bassBoostLevel.asStateFlow()
 
     fun bindAudioSession(audioSessionId: Int) {
@@ -147,19 +147,24 @@ class EqualizerManager private constructor(private val context: Context) {
             val minRange = eq.bandLevelRange?.get(0)?.toInt() ?: -1500
             val maxRange = eq.bandLevelRange?.get(1)?.toInt() ?: 1500
 
-            for (i in 0 until minOf(numBands, levels.size)) {
-                // Map -10..+10 to minRange..maxRange millibels
-                val normalized = levels[i] / 10f // -1.0 .. 1.0
-                val millibels = if (normalized >= 0) {
-                    (normalized * maxRange).toInt().toShort()
-                } else {
-                    (normalized * -minRange).toInt().toShort()
-                }
-                eq.setBandLevel(i.toShort(), millibels)
+            // Phones have different bands, so each takes its level from the sliders around its own frequency
+            for (i in 0 until numBands) {
+                val hz = eq.getCenterFreq(i.toShort()) / 1000f
+                val db = levelAt(hz, levels)
+                eq.setBandLevel(i.toShort(), (db * 100).toInt().coerceIn(minRange, maxRange).toShort())
             }
         } catch (e: Exception) {
             Log.w(TAG, "Error applying band levels: ${e.message}")
         }
+    }
+
+    private fun levelAt(hz: Float, levels: List<Int>): Float {
+        val upper = BAND_HZ.indexOfFirst { it >= hz }
+        if (upper == -1) return levels.last().toFloat()
+        if (upper == 0) return levels.first().toFloat()
+        val low = kotlin.math.ln(BAND_HZ[upper - 1])
+        val part = (kotlin.math.ln(hz) - low) / (kotlin.math.ln(BAND_HZ[upper]) - low)
+        return levels[upper - 1] + (levels[upper] - levels[upper - 1]) * part
     }
 
     fun setBassBoost(levelPercent: Int) {
@@ -183,6 +188,8 @@ class EqualizerManager private constructor(private val context: Context) {
     }
 
     companion object {
+        private val BAND_HZ = floatArrayOf(60f, 230f, 910f, 3600f, 14000f)
+
         @Volatile
         private var instance: EqualizerManager? = null
 

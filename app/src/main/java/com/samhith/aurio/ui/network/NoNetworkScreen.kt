@@ -1,6 +1,5 @@
 package com.samhith.aurio.ui.network
 
-import android.graphics.BitmapFactory
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -57,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.samhith.aurio.ui.components.rememberAssetImage
 import com.samhith.aurio.ui.theme.ClayBackground
 import com.samhith.aurio.ui.theme.ClayLabel
 import com.samhith.aurio.ui.theme.ClayPrimary
@@ -120,15 +120,7 @@ fun NoNetworkScreen(
     val rotationAnim = remember { Animatable(0f) }
 
     // Load No Network full background asset
-    val bgIllustrationBitmap: ImageBitmap? = remember {
-        try {
-            context.assets.open("No_Netwrok_Bg.png").use { inputStream ->
-                BitmapFactory.decodeStream(inputStream)?.asImageBitmap()
-            }
-        } catch (_: Exception) {
-            null
-        }
-    }
+    val bgIllustrationBitmap: ImageBitmap? = rememberAssetImage("No_Netwrok_Bg.webp")
 
     fun handleRetry() {
         if (isChecking) return

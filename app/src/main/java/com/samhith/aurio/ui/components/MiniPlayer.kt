@@ -55,6 +55,7 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.samhith.aurio.ui.auth.aurioGlow
+import com.samhith.aurio.ui.theme.ClaySheet
 import com.samhith.aurio.ui.theme.ClayLabel
 import com.samhith.aurio.ui.theme.ClaySecondaryLabel
 import com.samhith.aurio.ui.theme.ClayPrimary
@@ -165,7 +166,7 @@ fun MiniPlayer(
             .appleGlassCard(
                 cornerRadius = 32.dp,
                 elevation = 12.dp,
-                gradient = AppleGlassCardGradient,
+                backgroundColor = ClaySheet.copy(alpha = 0.97f),
                 strokeWidth = 1.1.dp,
                 glowColor = if (isPlaying) ClayPrimary.copy(alpha = glowAlpha) else Color.Transparent
             )

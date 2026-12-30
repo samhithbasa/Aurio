@@ -1,6 +1,5 @@
 package com.samhith.aurio.ui.listentogether
 
-import android.graphics.BitmapFactory
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -70,9 +69,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.samhith.aurio.ui.components.rememberAssetImage
 import com.samhith.aurio.data.auth.AuthRepository
 import com.samhith.aurio.data.player.AudioPlayerManager
-import com.samhith.aurio.data.room.MockRoomData
 import com.samhith.aurio.data.room.Room
 import com.samhith.aurio.data.room.RoomRepository
 import com.samhith.aurio.data.room.RoomSessionManager
@@ -128,13 +127,7 @@ fun ListenTogetherScreen(
     }
 
     // Load Listen_Together.png from assets
-    val bannerBitmap: ImageBitmap? = remember {
-        try {
-            context.assets.open("Listen_Together.png").use { stream ->
-                BitmapFactory.decodeStream(stream)?.asImageBitmap()
-            }
-        } catch (_: Exception) { null }
-    }
+    val bannerBitmap: ImageBitmap? = rememberAssetImage("Listen_Together.webp")
 
     val authRepository = remember { AuthRepository.getInstance(context) }
     val currentUser = remember { authRepository.getCurrentUser() }
@@ -142,13 +135,9 @@ fun ListenTogetherScreen(
 
     var showCreateRoomDialog by remember { mutableStateOf(false) }
     var showJoinRoomDialog by remember { mutableStateOf(false) }
-    val persistedUserRooms by roomRepository.userCreatedRooms.collectAsState()
-    var fetchedUserRooms by remember { mutableStateOf<List<Room>>(emptyList()) }
-    val userRooms = remember(persistedUserRooms, fetchedUserRooms) {
-        (persistedUserRooms + fetchedUserRooms).distinctBy { it.id }
-    }
+    var userRooms by remember { mutableStateOf<List<Room>>(emptyList()) }
     var popularRooms by remember { mutableStateOf<List<Room>>(emptyList()) }
-    var isLoadingRooms by remember { mutableStateOf(true) }
+    var roomsMessage by remember { mutableStateOf("Looking for live rooms…") }
 
     LaunchedEffect(Unit) {
         val active = RoomSessionManager.getInstance().activeRoom.value
@@ -156,12 +145,14 @@ fun ListenTogetherScreen(
             onRoomClick(active)
             return@LaunchedEffect
         }
-        val userId = currentUser?.supabaseId?.ifBlank { currentUser.email } ?: ""
-        val publicList = roomRepository.getPublicRooms()
-        val userList = if (userId.isNotBlank()) roomRepository.getUserRooms(userId) else emptyList()
-        popularRooms = if (publicList.isNotEmpty()) publicList else MockRoomData.popularRooms
-        fetchedUserRooms = userList
-        isLoadingRooms = false
+        while (true) { // rooms open and close all the time
+            roomRepository.getPublicRooms().onSuccess {
+                popularRooms = it
+                roomsMessage = "No public room is live right now.\nCreate one and invite your friends!"
+            }.onFailure { roomsMessage = it.message.orEmpty() }
+            roomRepository.getMyRooms().onSuccess { userRooms = it }
+            kotlinx.coroutines.delay(10_000)
+        }
     }
 
     Box(
@@ -173,7 +164,7 @@ fun ListenTogetherScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .padding(bottom = 140.dp)
+                .padding(bottom = 196.dp)
                 .verticalScroll(rememberScrollState())
         ) {
             // ── Header ──
@@ -545,6 +536,8 @@ fun ListenTogetherScreen(
 
             Spacer(modifier = Modifier.height(14.dp))
 
+            if (popularRooms.isEmpty()) RoomsMessage(roomsMessage)
+
             // Popular Room Cards (show first 4)
             popularRooms.take(4).forEach { room ->
                 PopularRoomCard(
@@ -597,7 +590,7 @@ fun ListenTogetherScreen(
                 onDismiss = { showCreateRoomDialog = false },
                 onCreate = { room ->
                     showCreateRoomDialog = false
-                    fetchedUserRooms = listOf(room) + fetchedUserRooms.filter { it.id != room.id }
+                    userRooms = listOf(room) + userRooms.filter { it.id != room.id }
                     onCreateRoom(room)
                 }
             )
@@ -822,4 +815,19 @@ fun PopularRoomCard(
             )
         }
     }
+}
+
+/** Shown where the public rooms would be, when there are none or the server cannot be reached. */
+@Composable
+fun RoomsMessage(text: String) {
+    Text(
+        text = text,
+        color = ClaySecondaryLabel,
+        fontSize = 13.sp,
+        fontFamily = FontFamily.SansSerif,
+        textAlign = TextAlign.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 32.dp, vertical = 24.dp)
+    )
 }

@@ -13,6 +13,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
@@ -22,6 +23,8 @@ import com.samhith.aurio.data.download.DownloadManager
 import com.samhith.aurio.data.library.LibraryRepository
 import com.samhith.aurio.data.music.MusicRepository
 import com.samhith.aurio.data.music.SongItem
+import com.samhith.aurio.data.network.NetworkMonitor
+import com.samhith.aurio.data.settings.AppSettingsManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -29,12 +32,17 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import com.samhith.aurio.ui.components.highResArtworkUrl
+import java.io.File
+import java.io.FileNotFoundException
+import java.util.concurrent.ConcurrentHashMap
 
 enum class RepeatMode {
     OFF,
@@ -58,10 +66,6 @@ class AudioPlayerManager private constructor(private val appContext: Context) {
     private val scope = CoroutineScope(Dispatchers.Main + Job())
     private val prefs: SharedPreferences = appContext.getSharedPreferences("aurio_player_prefs", Context.MODE_PRIVATE)
 
-    private val hapticAudioProcessor = HapticBeatAudioProcessor { rmsBass ->
-        musicHapticsManager.onPcmBassSample(rmsBass)
-    }
-
     /** "8D audio": makes the song orbit the listener. Reads its settings from this manager. */
     val spatialAudioManager = SpatialAudioManager.getInstance(appContext)
     private val spatialAudioProcessor = SpatialAudioProcessor(spatialAudioManager)
@@ -75,11 +79,12 @@ class AudioPlayerManager private constructor(private val appContext: Context) {
             enableFloatOutput: Boolean,
             enableAudioTrackPlaybackParams: Boolean
         ): AudioSink {
-            return DefaultAudioSink.Builder(context)
-                .setEnableFloatOutput(enableFloatOutput)
+            val sink = DefaultAudioSink.Builder(context)
+                .setEnableFloatOutput(false)
                 .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                .setAudioProcessors(arrayOf(hapticAudioProcessor, spatialAudioProcessor, playbackReferenceAudioProcessor))
+                .setAudioProcessors(arrayOf(spatialAudioProcessor, playbackReferenceAudioProcessor))
                 .build()
+            return BeatAudioSink(sink, musicHapticsManager)
         }
     }
 
@@ -91,8 +96,27 @@ class AudioPlayerManager private constructor(private val appContext: Context) {
 
     private val defaultDataSourceFactory = DefaultDataSource.Factory(appContext, httpDataSourceFactory)
 
+    /** The song behind each "aurio://song/<id>" address. */
+    private val songsById = ConcurrentHashMap<String, SongItem>()
+
+    /**
+     * Every online song is handed to ExoPlayer as "aurio://song/<id>" and its real address is looked up
+     * while loading. The player therefore says "buffering" during the lookup, the old song is already
+     * gone, and Android keeps the playback service alive between songs.
+     */
     private val mediaSourceFactory = DefaultMediaSourceFactory(appContext)
-        .setDataSourceFactory(defaultDataSourceFactory)
+        .setDataSourceFactory(
+            ResolvingDataSource.Factory(defaultDataSourceFactory) { spec ->
+                if (spec.uri.scheme != SONG_SCHEME) return@Factory spec
+                val song = songsById[spec.uri.lastPathSegment] ?: throw FileNotFoundException("Unknown song")
+                val url = runBlocking { repository.resolveStreamUrl(song) }.streamUrl
+                if (url.isNullOrBlank()) throw FileNotFoundException("No stream for '${song.title}'")
+                spec.withUri(if (url.startsWith("/")) Uri.fromFile(File(url)) else Uri.parse(url))
+            }
+        )
+
+    private val networkMonitor = NetworkMonitor.getInstance(appContext)
+    private val settings = AppSettingsManager.getInstance(appContext)
 
     val exoPlayer: ExoPlayer = ExoPlayer.Builder(appContext, renderersFactory)
         .setMediaSourceFactory(mediaSourceFactory)
@@ -145,9 +169,8 @@ class AudioPlayerManager private constructor(private val appContext: Context) {
     private val _playingFrom = MutableStateFlow("Recently Played")
     val playingFrom: StateFlow<String> = _playingFrom.asStateFlow()
 
-    // Liked Song IDs set for instant reactive like toggle
-    private val _likedSongIds = MutableStateFlow<Set<String>>(loadLikedSongs())
-    val likedSongIds: StateFlow<Set<String>> = _likedSongIds.asStateFlow()
+    /** The library owns the liked songs. The player only shows them. */
+    val likedSongIds: StateFlow<Set<String>> = libraryRepository.likedSongIds
 
     // Sleep Timer (remaining minutes, null when inactive, -1 when end-of-track mode)
     private val _sleepTimerMinutes = MutableStateFlow<Int?>(null)
@@ -155,7 +178,7 @@ class AudioPlayerManager private constructor(private val appContext: Context) {
     private var sleepTimerJob: Job? = null
 
     // Unlimited Queue Mode — auto-enriches queue when nearing end
-    private val _isUnlimitedQueueEnabled = MutableStateFlow(false)
+    private val _isUnlimitedQueueEnabled = MutableStateFlow(prefs.getBoolean("player_auto", false))
     val isUnlimitedQueueEnabled: StateFlow<Boolean> = _isUnlimitedQueueEnabled.asStateFlow()
 
     // Volume & Ducking Control
@@ -165,8 +188,56 @@ class AudioPlayerManager private constructor(private val appContext: Context) {
     private val _isDucked = MutableStateFlow(false)
     val isDucked: StateFlow<Boolean> = _isDucked.asStateFlow()
 
+    /** The queue in its un-shuffled order. Same songs as [queue] at all times. */
     private var originalQueue: List<SongItem> = emptyList()
     private var progressJob: Job? = null
+    private var recoveryJob: Job? = null
+    private var retriedSongId: String? = null
+    private var failedInARow = 0
+
+    /** True while this phone is a guest in a room: the host picks the songs. */
+    private val _isFollowingHost = MutableStateFlow(false)
+    val isFollowingHost: StateFlow<Boolean> = _isFollowingHost.asStateFlow()
+
+    fun setFollowingHost(following: Boolean) {
+        _isFollowingHost.value = following
+        guestPaused = false
+        if (!following) exoPlayer.setPlaybackSpeed(1f)
+    }
+
+    /** This guest pressed pause on their own phone. The rest of the room keeps playing. */
+    var guestPaused = false
+        private set
+    private var changedByRoom = false
+
+    fun playPauseForRoom(playing: Boolean) {
+        changedByRoom = true
+        exoPlayer.playWhenReady = playing
+        changedByRoom = false
+        if (playing) startService()
+    }
+
+    val allowsSongRequests: Boolean get() = settings.allowSongRequests.value
+
+    /** What plays after the current song, or null at the end of the queue. */
+    fun upcomingSong(): SongItem? {
+        val q = _queue.value
+        return when {
+            q.isEmpty() || _repeatMode.value == RepeatMode.ONE -> null
+            _repeatMode.value == RepeatMode.ALL -> q[(indexOfCurrent(q) + 1) % q.size]
+            else -> q.getOrNull(indexOfCurrent(q) + 1)
+        }
+    }
+
+    /** Returns true (and tells the listener why) when a guest tries to steer the music. */
+    private fun blockedByHost(): Boolean {
+        if (_isFollowingHost.value) notifyUser("The host chooses the music in this room")
+        return _isFollowingHost.value
+    }
+
+    private fun notifyUser(message: String) {
+        android.widget.Toast.makeText(appContext, message, android.widget.Toast.LENGTH_SHORT).show()
+    }
 
     init {
         setupPlayerListener()
@@ -179,15 +250,14 @@ class AudioPlayerManager private constructor(private val appContext: Context) {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 Log.d(TAG, "onIsPlayingChanged: $isPlaying")
                 _isPlaying.value = isPlaying
-                musicHapticsManager.onPlaybackStateChanged(isPlaying)
                 if (isPlaying) {
                     _isBuffering.value = false
                     startProgressTracker()
                     startService()
                     equalizerManager.bindAudioSession(exoPlayer.audioSessionId)
-                    musicHapticsManager.bindAudioSession(exoPlayer.audioSessionId)
                 } else {
                     stopProgressTracker()
+                    musicHapticsManager.cancelPending()
                 }
             }
 
@@ -202,6 +272,8 @@ class AudioPlayerManager private constructor(private val appContext: Context) {
                     else -> "reason=$reason"
                 }
                 Log.d(TAG, "playWhenReady=$playWhenReady ($why)")
+                // Paused by this guest, a phone call or unplugged headphones: do not let the room start it again
+                if (_isFollowingHost.value && !changedByRoom) guestPaused = !playWhenReady
             }
 
             override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
@@ -223,8 +295,8 @@ class AudioPlayerManager private constructor(private val appContext: Context) {
                         Log.d(TAG, "Player STATE_READY, duration: ${exoPlayer.duration}ms")
                         _isBuffering.value = false
                         _durationMs.value = exoPlayer.duration.coerceAtLeast(0L)
+                        failedInARow = 0
                         equalizerManager.bindAudioSession(exoPlayer.audioSessionId)
-                        musicHapticsManager.bindAudioSession(exoPlayer.audioSessionId)
                     }
                     Player.STATE_ENDED -> {
                         Log.d(TAG, "Player STATE_ENDED -> handling end of track")
@@ -240,20 +312,59 @@ class AudioPlayerManager private constructor(private val appContext: Context) {
 
             override fun onPlayerError(error: PlaybackException) {
                 Log.e(TAG, "ExoPlayer Error [${error.errorCodeName}]: ${error.message}", error)
-                _isBuffering.value = false
                 _isPlaying.value = false
-                val current = _currentSong.value
-                if (current != null) {
-                    scope.launch {
-                        delay(1200)
-                        playNext()
-                    }
-                }
+                recoverFrom(error)
             }
         })
     }
 
+    private fun recoverFrom(error: PlaybackException) {
+        val song = _currentSong.value ?: return
+        val position = _playbackPositionMs.value
+        recoveryJob?.cancel()
+        recoveryJob = scope.launch {
+            // 1. No internet: wait for it instead of racing through the queue
+            if (!networkMonitor.checkIsOnline() && !downloadManager.isDownloaded(song.id)) {
+                _isBuffering.value = false
+                notifyUser("No internet. Your song will continue when you are back online.")
+                networkMonitor.isOnline.first { !it }
+                networkMonitor.isOnline.first { it }
+                delay(800)
+                playInternal(song, position)
+                return@launch
+            }
+            // 2. The link may simply be old: get a new one and continue from the same second, once
+            if (retriedSongId != song.id) {
+                retriedSongId = song.id
+                repository.forgetStreamUrl(song.id)
+                playInternal(song.copy(streamUrl = song.streamUrl?.takeIf { it.startsWith("/") }), position)
+                return@launch
+            }
+            // 3. The song really cannot be played
+            _isBuffering.value = false
+            failedInARow++
+            val q = _queue.value
+            if (_isFollowingHost.value || failedInARow > 3 || indexOfCurrent(q) >= q.size - 1) {
+                notifyUser("'${song.title}' can't be played right now")
+                exoPlayer.stop()
+            } else {
+                notifyUser("'${song.title}' can't be played, going to the next song")
+                delay(1200)
+                advance()
+            }
+        }
+    }
+
+    /** Where the current song sits in [q], also when the same song is in the queue twice. */
+    private fun indexOfCurrent(q: List<SongItem>): Int {
+        val id = _currentSong.value?.id
+        val i = _currentIndex.value
+        if (id == null || q.getOrNull(i)?.id == id) return i
+        return q.indexOfFirst { it.id == id }.takeIf { it >= 0 } ?: i.coerceAtMost(q.size - 1)
+    }
+
     private fun handleTrackEnded() {
+        if (_isFollowingHost.value) return // the host's next song is on its way
         // Check if sleep timer was set for "End of current track"
         if (_sleepTimerMinutes.value == -1) {
             cancelSleepTimer()
@@ -267,12 +378,12 @@ class AudioPlayerManager private constructor(private val appContext: Context) {
                 resume()
             }
             RepeatMode.ALL -> {
-                playNext()
+                advance()
             }
             RepeatMode.OFF -> {
                 val q = _queue.value
-                if (_currentIndex.value < q.size - 1) {
-                    playNext()
+                if (indexOfCurrent(q) < q.size - 1) {
+                    advance()
                 } else if (_isUnlimitedQueueEnabled.value) {
                     // Unlimited queue: auto-enrich and keep playing
                     scope.launch {
@@ -303,6 +414,7 @@ class AudioPlayerManager private constructor(private val appContext: Context) {
                 if (exoPlayer.isPlaying) {
                     val currentPos = exoPlayer.currentPosition.coerceAtLeast(0L)
                     _playbackPositionMs.value = currentPos
+                    applyFade(currentPos, exoPlayer.duration)
                     val dur = exoPlayer.duration
                     if (dur > 0) {
                         _durationMs.value = dur
@@ -331,6 +443,7 @@ class AudioPlayerManager private constructor(private val appContext: Context) {
      * the upcoming queue with similar tracks matching the song & user taste.
      */
     fun playSong(song: SongItem, source: String = "Aurio Radio") {
+        if (blockedByHost()) return
         Log.d(TAG, "playSong called for: '${song.title}' (${song.id}) from $source")
         _playingFrom.value = source
         _queue.value = listOf(song)
@@ -348,9 +461,11 @@ class AudioPlayerManager private constructor(private val appContext: Context) {
                 )
                 if (similarTracks.isNotEmpty() && _currentSong.value?.id == song.id) {
                     withContext(Dispatchers.Main) {
-                        val updated = listOf(song) + similarTracks
-                        _queue.value = updated
-                        originalQueue = updated.toList()
+                        // Keep anything the listener queued while this was loading
+                        val known = _queue.value.map { it.id }.toSet()
+                        val fresh = similarTracks.filter { it.id !in known }
+                        _queue.value = _queue.value + fresh
+                        originalQueue = originalQueue + fresh
                         Log.d(TAG, "Populated smart radio queue with ${similarTracks.size} similar tracks for '${song.title}'")
                         prefetchUpcomingTracks(3)
                     }
@@ -365,13 +480,13 @@ class AudioPlayerManager private constructor(private val appContext: Context) {
      * Replaces the current queue with a list of songs and starts playing from startIndex.
      */
     fun playQueue(songs: List<SongItem>, startIndex: Int = 0, source: String = "Playlist") {
-        if (songs.isEmpty()) return
+        if (songs.isEmpty() || blockedByHost()) return
         Log.d(TAG, "playQueue called with ${songs.size} songs, startIndex: $startIndex from $source")
         _playingFrom.value = source
         originalQueue = songs.toList()
         _queue.value = if (_isShuffleEnabled.value) {
             val selected = songs.getOrElse(startIndex) { songs.first() }
-            val remaining = songs.filter { it.id != selected.id }.shuffled()
+            val remaining = songs.toMutableList().apply { remove(selected) }.shuffled()
             listOf(selected) + remaining
         } else {
             songs
@@ -389,7 +504,7 @@ class AudioPlayerManager private constructor(private val appContext: Context) {
         if (currentList.none { it.id == song.id }) {
             currentList.add(song)
             _queue.value = currentList
-            originalQueue = currentList.toList()
+            originalQueue = originalQueue + song
             Log.d(TAG, "Added '${song.title}' to queue (Total: ${currentList.size})")
         }
     }
@@ -398,13 +513,16 @@ class AudioPlayerManager private constructor(private val appContext: Context) {
      * Inserts a song immediately next in line after the current track.
      */
     fun playNextInQueue(song: SongItem) {
-        val currentList = _queue.value.toMutableList()
-        currentList.removeAll { it.id == song.id }
-        val insertIndex = (_currentIndex.value + 1).coerceAtMost(currentList.size)
-        currentList.add(insertIndex, song)
-        _queue.value = currentList
-        originalQueue = currentList.toList()
-        Log.d(TAG, "Queued '${song.title}' to play next at position $insertIndex")
+        if (song.id == _currentSong.value?.id) return
+        fun insert(list: List<SongItem>): List<SongItem> {
+            val rest = list.filter { it.id != song.id }
+            val after = rest.indexOfFirst { it.id == _currentSong.value?.id } + 1
+            return rest.take(after) + song + rest.drop(after)
+        }
+        _queue.value = insert(_queue.value)
+        originalQueue = insert(originalQueue)
+        _currentIndex.value = _queue.value.indexOfFirst { it.id == _currentSong.value?.id }.coerceAtLeast(0)
+        Log.d(TAG, "Queued '${song.title}' to play next")
     }
 
     /**
@@ -417,7 +535,7 @@ class AudioPlayerManager private constructor(private val appContext: Context) {
             val item = current.removeAt(fromIndex)
             current.add(toIndex, item)
             _queue.value = current
-            originalQueue = current.toList()
+            if (!_isShuffleEnabled.value) originalQueue = current.toList()
             // Update currentIndex to follow the active song
             val newActiveIndex = current.indexOfFirst { it.id == currentActiveSong?.id }
             if (newActiveIndex != -1) {
@@ -432,10 +550,13 @@ class AudioPlayerManager private constructor(private val appContext: Context) {
     fun removeFromQueue(index: Int) {
         val current = _queue.value.toMutableList()
         if (index in current.indices) {
+            if (index == _currentIndex.value && blockedByHost()) return
             val removingActive = index == _currentIndex.value
-            current.removeAt(index)
+            val removed = current.removeAt(index)
             _queue.value = current
-            originalQueue = current.toList()
+            originalQueue = originalQueue.toMutableList().apply {
+                indexOfFirst { it.id == removed.id }.takeIf { it >= 0 }?.let { removeAt(it) }
+            }
             if (removingActive) {
                 if (current.isNotEmpty()) {
                     val nextIdx = index.coerceIn(0, current.size - 1)
@@ -443,6 +564,8 @@ class AudioPlayerManager private constructor(private val appContext: Context) {
                     playInternal(current[nextIdx])
                 } else {
                     exoPlayer.stop()
+                    exoPlayer.clearMediaItems()
+                    _currentIndex.value = 0
                     _currentSong.value = null
                     _isPlaying.value = false
                 }
@@ -457,7 +580,7 @@ class AudioPlayerManager private constructor(private val appContext: Context) {
      */
     fun jumpToQueueIndex(index: Int) {
         val q = _queue.value
-        if (index in q.indices) {
+        if (index in q.indices && !blockedByHost()) {
             _currentIndex.value = index
             playInternal(q[index])
         }
@@ -475,10 +598,8 @@ class AudioPlayerManager private constructor(private val appContext: Context) {
         val active = _currentSong.value ?: q.getOrNull(_currentIndex.value)
         if (q.isNotEmpty() && active != null) {
             if (newShuffle) {
-                if (originalQueue.isEmpty()) {
-                    originalQueue = q.toList()
-                }
-                val others = q.filter { it.id != active.id }.shuffled()
+                originalQueue = q.toList()
+                val others = q.toMutableList().apply { removeAt(indexOfCurrent(q)) }.shuffled()
                 val shuffled = listOf(active) + others
                 _queue.value = shuffled
                 _currentIndex.value = 0
@@ -508,40 +629,7 @@ class AudioPlayerManager private constructor(private val appContext: Context) {
     /**
      * Toggles like state for the current song or a given song.
      */
-    fun toggleLikeSong(song: SongItem) {
-        val currentSet = _likedSongIds.value.toMutableSet()
-        if (currentSet.contains(song.id)) {
-            currentSet.remove(song.id)
-        } else {
-            currentSet.add(song.id)
-        }
-        _likedSongIds.value = currentSet
-        saveLikedSongs(currentSet)
-        // Sync with LibraryRepository for full SongItem persistence
-        libraryRepository.toggleLikeSong(song)
-    }
-
-    private fun loadLikedSongs(): Set<String> {
-        val raw = prefs.getString("liked_songs_ids", null) ?: return emptySet()
-        return try {
-            val array = JSONArray(raw)
-            val set = mutableSetOf<String>()
-            for (i in 0 until array.length()) {
-                set.add(array.getString(i))
-            }
-            set
-        } catch (_: Exception) {
-            emptySet()
-        }
-    }
-
-    private fun saveLikedSongs(set: Set<String>) {
-        try {
-            val array = JSONArray()
-            for (id in set) array.put(id)
-            prefs.edit().putString("liked_songs_ids", array.toString()).apply()
-        } catch (_: Exception) {}
-    }
+    fun toggleLikeSong(song: SongItem) = libraryRepository.toggleLikeSong(song)
 
     /**
      * Sets a sleep timer in minutes (e.g. 15, 30, 45, 60, or -1 for end of track).
@@ -594,14 +682,16 @@ class AudioPlayerManager private constructor(private val appContext: Context) {
                 withContext(Dispatchers.Main) {
                     val updated = _queue.value + newTracks
                     _queue.value = updated
-                    originalQueue = updated.toList()
+                    originalQueue = originalQueue + newTracks
                     Log.d(TAG, "Auto-enriched queue with ${newTracks.size} new tracks (Total: ${updated.size})")
                     if (autoPlayNext && updated.isNotEmpty()) {
-                        val nextIdx = (_currentIndex.value + 1).coerceIn(0, updated.size - 1)
+                        val nextIdx = (indexOfCurrent(updated) + 1).coerceIn(0, updated.size - 1)
                         _currentIndex.value = nextIdx
                         playInternal(updated[nextIdx])
                     }
                 }
+            } else if (autoPlayNext) {
+                withContext(Dispatchers.Main) { notifyUser("No more songs to add right now") }
             }
         } catch (e: Exception) {
             Log.w(TAG, "Error auto-enriching queue: ${e.message}")
@@ -619,166 +709,77 @@ class AudioPlayerManager private constructor(private val appContext: Context) {
         prefetchJob = scope.launch(Dispatchers.IO) {
             val q = _queue.value
             if (q.isEmpty()) return@launch
-            val active = _currentSong.value
-            val currentIdx = if (active != null) {
-                val found = q.indexOfFirst { it.id == active.id }
-                if (found != -1) found else _currentIndex.value
-            } else {
-                _currentIndex.value
-            }
-
-            for (offset in 1..count) {
-                val targetIdx = currentIdx + offset
-                if (targetIdx < q.size) {
-                    val track = q[targetIdx]
-                    if (track.streamUrl.isNullOrBlank()) {
-                        try {
-                            val resolved = repository.resolveStreamUrl(track)
-                            if (!resolved.streamUrl.isNullOrBlank()) {
-                                withContext(Dispatchers.Main) {
-                                    val currentQ = _queue.value.toMutableList()
-                                    val idx = currentQ.indexOfFirst { it.id == track.id }
-                                    if (idx != -1) {
-                                        currentQ[idx] = resolved
-                                        _queue.value = currentQ
-                                        originalQueue = currentQ.toList()
-                                    }
-                                }
-                            }
-                        } catch (e: Exception) {
-                            Log.w(TAG, "Prefetch failed for '${track.title}': ${e.message}")
-                        }
-                    }
+            val currentIdx = indexOfCurrent(q)
+            for (track in q.drop(currentIdx + 1).take(count)) {
+                try {
+                    repository.resolveStreamUrl(track) // remembered by the repository
+                } catch (e: Exception) {
+                    Log.w(TAG, "Prefetch failed for '${track.title}': ${e.message}")
                 }
             }
         }
     }
 
-    private fun playInternal(song: SongItem, initialPositionMs: Long = 0L) {
+    private fun playInternal(song: SongItem, initialPositionMs: Long = 0L, startPlaying: Boolean = true) {
+        recoveryJob?.cancel()
+        if (song.id != _currentSong.value?.id) retriedSongId = null
         _currentSong.value = song
         _isBuffering.value = true
         _playbackPositionMs.value = initialPositionMs
         _durationMs.value = if (song.durationSeconds > 0) song.durationSeconds * 1000L else 0L
-
-        // Track in dynamic Recently Played
         repository.addToRecentlyPlayed(song)
-        savePlaybackState()
 
-        // Check for locally downloaded file first (offline playback)
+        songsById[song.id] = song
         val localPath = downloadManager.getDownloadedFilePath(song.id)
-        if (localPath != null) {
-            val localFile = java.io.File(localPath)
-            if (localFile.exists() && localFile.length() > 0) {
-                Log.d(TAG, "Playing local downloaded file for '${song.title}': ${localFile.absolutePath} (${localFile.length()} bytes)")
-                val mediaMetadata = MediaMetadata.Builder()
+        val uri = if (localPath != null) {
+            Uri.fromFile(File(localPath))
+        } else {
+            Uri.Builder().scheme(SONG_SCHEME).authority("song").appendPath(song.id).build()
+        }
+
+        if (localPath == null && settings.isWifiOnlyStreaming.value && networkMonitor.isOnMobileData()) {
+            exoPlayer.stop()
+            exoPlayer.clearMediaItems()
+            _isBuffering.value = false
+            savePlaybackState()
+            notifyUser("Wi-Fi only is on. Connect to Wi-Fi, or change it in Settings.")
+            return
+        }
+
+        val mediaItem = MediaItem.Builder()
+            .setUri(uri)
+            .setMediaId(song.id)
+            .setMediaMetadata(
+                MediaMetadata.Builder()
                     .setTitle(song.title)
                     .setArtist(song.artist)
                     .setAlbumTitle(song.album)
                     .setArtworkUri(if (song.thumbnailUrl.isNotBlank()) Uri.parse(highResArtworkUrl(song.thumbnailUrl)) else null)
                     .build()
+            )
+            .build()
 
-                val mediaItem = MediaItem.Builder()
-                    .setUri(Uri.fromFile(localFile))
-                    .setMediaMetadata(mediaMetadata)
-                    .build()
+        // Swapping the item directly silences the old song at once
+        exoPlayer.setMediaItem(mediaItem, initialPositionMs)
+        exoPlayer.prepare()
+        exoPlayer.playWhenReady = startPlaying
+        savePlaybackState()
+        startService()
+        prefetchUpcomingTracks(3)
+    }
 
-                exoPlayer.stop()
-                exoPlayer.setMediaItem(mediaItem)
-                if (initialPositionMs > 0L) {
-                    exoPlayer.seekTo(initialPositionMs)
-                }
-                exoPlayer.prepare()
-                exoPlayer.playWhenReady = true
-                exoPlayer.play()
-                startService()
-                equalizerManager.bindAudioSession(exoPlayer.audioSessionId)
-                musicHapticsManager.bindAudioSession(exoPlayer.audioSessionId)
-                prefetchUpcomingTracks(3)
-                return
-            }
-        }
-
-        if (!song.streamUrl.isNullOrBlank()) {
-            val mediaMetadata = MediaMetadata.Builder()
-                .setTitle(song.title)
-                .setArtist(song.artist)
-                .setAlbumTitle(song.album)
-                .setArtworkUri(if (song.thumbnailUrl.isNotBlank()) Uri.parse(highResArtworkUrl(song.thumbnailUrl)) else null)
-                .build()
-
-            // Bound to a local: SongItem is declared in :shared, so the
-            // compiler will not smart-cast its nullable property across modules.
-            val streamUrl = song.streamUrl.orEmpty()
-            val streamUri = if (streamUrl.startsWith("/")) {
-                Uri.fromFile(java.io.File(streamUrl))
-            } else {
-                Uri.parse(streamUrl)
-            }
-
-            val mediaItem = MediaItem.Builder()
-                .setUri(streamUri)
-                .setMediaMetadata(mediaMetadata)
-                .build()
-
-            exoPlayer.stop()
-            exoPlayer.setMediaItem(mediaItem)
-            if (initialPositionMs > 0L) {
-                exoPlayer.seekTo(initialPositionMs)
-            }
-            exoPlayer.prepare()
-            exoPlayer.playWhenReady = true
-            exoPlayer.play()
-            startService()
-            equalizerManager.bindAudioSession(exoPlayer.audioSessionId)
-            musicHapticsManager.bindAudioSession(exoPlayer.audioSessionId)
-            prefetchUpcomingTracks(3)
-        } else {
-            scope.launch(Dispatchers.IO) {
-                val resolvedSong = repository.resolveStreamUrl(song)
-                Log.d(TAG, "playInternal streamUrl resolved: ${resolvedSong.streamUrl}")
-
-                withContext(Dispatchers.Main) {
-                    if (_currentSong.value?.id == song.id) {
-                        _currentSong.value = resolvedSong
-                        savePlaybackState()
-                        val streamUrl = resolvedSong.streamUrl
-                        if (!streamUrl.isNullOrBlank()) {
-                            val mediaMetadata = MediaMetadata.Builder()
-                                .setTitle(resolvedSong.title)
-                                .setArtist(resolvedSong.artist)
-                                .setAlbumTitle(resolvedSong.album)
-                                .setArtworkUri(if (resolvedSong.thumbnailUrl.isNotBlank()) Uri.parse(highResArtworkUrl(resolvedSong.thumbnailUrl)) else null)
-                                .build()
-
-                            val mediaItem = MediaItem.Builder()
-                                .setUri(streamUrl)
-                                .setMediaMetadata(mediaMetadata)
-                                .build()
-
-                            exoPlayer.stop()
-                            exoPlayer.setMediaItem(mediaItem)
-                            if (initialPositionMs > 0L) {
-                                exoPlayer.seekTo(initialPositionMs)
-                            }
-                            exoPlayer.prepare()
-                            exoPlayer.playWhenReady = true
-                            if (!_isDucked.value) {
-                                exoPlayer.volume = userTargetVolume
-                            }
-                            exoPlayer.play()
-                            startService()
-                            equalizerManager.bindAudioSession(exoPlayer.audioSessionId)
-                            musicHapticsManager.bindAudioSession(exoPlayer.audioSessionId)
-                            Log.d(TAG, "ExoPlayer prepared and play() invoked for '${resolvedSong.title}'")
-                            prefetchUpcomingTracks(3)
-                        } else {
-                            Log.e(TAG, "Cannot play: stream URL is null or empty for '${resolvedSong.title}'")
-                            _isBuffering.value = false
-                        }
-                    }
-                }
-            }
-        }
+    /**
+     * Used by a room guest: loads the host's song without touching the guest's own queue choices.
+     */
+    fun playForRoom(song: SongItem, positionMs: Long, playing: Boolean) {
+        _playingFrom.value = "Listen Together"
+        _queue.value = listOf(song)
+        originalQueue = listOf(song)
+        _currentIndex.value = 0
+        changedByRoom = true
+        playInternal(song, positionMs, playing)
+        exoPlayer.setPlaybackSpeed(1f)
+        changedByRoom = false
     }
 
     fun togglePlayPause() {
@@ -792,11 +793,17 @@ class AudioPlayerManager private constructor(private val appContext: Context) {
                     playInternal(current, initialPositionMs = _playbackPositionMs.value)
                 }
             } else {
-                exoPlayer.play()
-                startService()
-                equalizerManager.bindAudioSession(exoPlayer.audioSessionId)
+                playFromHere()
             }
         }
+    }
+
+    /** Play, also when the last song has already finished: then it starts again. */
+    private fun playFromHere() {
+        if (exoPlayer.playbackState == Player.STATE_ENDED) exoPlayer.seekTo(0)
+        exoPlayer.play()
+        startService()
+        equalizerManager.bindAudioSession(exoPlayer.audioSessionId)
     }
 
     fun pause() {
@@ -815,111 +822,81 @@ class AudioPlayerManager private constructor(private val appContext: Context) {
                 return
             }
         }
-        exoPlayer.play()
-        startService()
-        equalizerManager.bindAudioSession(exoPlayer.audioSessionId)
+        playFromHere()
     }
 
-    /**
-     * Instantly dips volume by ~6 dB (factor of ~0.45) for a short window (e.g. 350ms)
-     * when a candidate wake word is heard, letting the second word ("...Melo") punch through
-     * without loudspeaker masking. If wake word confirms, full duckVolume is invoked.
-     * If not confirmed, volume fades smoothly back to normal.
-     */
-    fun microDuck(durationMs: Long = 600L) {
-        if (_isDucked.value) return // Already fully ducked for command interaction
-        microDuckJob?.cancel()
+    private var duckLevel = 1f
+    private var fadeLevel = 1f
 
-        val normalVolume = if (exoPlayer.volume > 0.15f) exoPlayer.volume else userTargetVolume
-        val dippedVolume = (normalVolume * 0.08f).coerceAtLeast(0.04f)
+    private fun applyVolume() {
+        exoPlayer.volume = (userTargetVolume * duckLevel * fadeLevel).coerceIn(0f, 1f)
+        com.samhith.aurio.data.voice.MobileEchoCanceller.getInstance().setPlaybackGain(exoPlayer.volume)
+    }
 
-        // Smooth 40ms ramp down to avoid DAC step discontinuity / mic click
-        microDuckJob = scope.launch {
-            val downSteps = 4
-            val downStepDelay = 10L
-            for (i in 1..downSteps) {
-                val frac = i / downSteps.toFloat()
-                exoPlayer.volume = normalVolume - (normalVolume - dippedVolume) * frac
-                delay(downStepDelay)
-            }
-            exoPlayer.volume = dippedVolume
-            Log.d(TAG, "microDuck: smoothly dipped volume from $normalVolume to $dippedVolume for ${durationMs}ms")
-
-            delay(durationMs)
-            if (!_isDucked.value && Math.abs(exoPlayer.volume - dippedVolume) < 0.02f) {
-                // Restore smoothly back to normal
-                val steps = 6
-                val stepDelay = 25L
-                for (i in 1..steps) {
-                    val frac = i / steps.toFloat()
-                    exoPlayer.volume = dippedVolume + (normalVolume - dippedVolume) * frac
-                    delay(stepDelay)
-                }
-                exoPlayer.volume = normalVolume
-                Log.d(TAG, "microDuck: smoothly restored volume back to $normalVolume")
-            }
+    private suspend fun moveDuckLevel(target: Float, durationMs: Long) {
+        val start = duckLevel
+        val steps = (durationMs / 12).toInt().coerceAtLeast(1)
+        for (i in 1..steps) {
+            duckLevel = start + (target - start) * i / steps
+            applyVolume()
+            if (i < steps) delay(12)
         }
     }
 
     /**
-     * Smoothly ducks playback volume.
-     * Immediately drops volume to whisper-level (0.04f / ~4%) on the main thread.
+     * A short dip when the wake word MIGHT have started, so the rest of it is heard clearly.
+     * Calling it again while dipped only makes the dip last longer.
      */
-    fun duckVolume(targetVolume: Float = 0.04f, durationMs: Long = 100L) {
+    fun microDuck(durationMs: Long = 600L) {
+        if (_isDucked.value) return
+        microDuckJob?.cancel()
+        microDuckJob = scope.launch {
+            moveDuckLevel(0.12f, 36)
+            delay(durationMs)
+            moveDuckLevel(1f, 180)
+        }
+    }
+
+    /** Lowers the music while the assistant is listening or speaking. */
+    fun duckVolume(targetVolume: Float = 0.04f) {
         microDuckJob?.cancel()
         volumeFadeJob?.cancel()
         _isDucked.value = true
-        val startVolume = if (exoPlayer.volume > 0.15f) exoPlayer.volume else userTargetVolume
-        val clampedTarget = targetVolume.coerceIn(0.0f, 1.0f)
-
-        if (startVolume > clampedTarget) {
-            userTargetVolume = startVolume
-        }
-
-        // Apply instant volume drop immediately on the main thread for zero delay
-        exoPlayer.volume = clampedTarget
-        Log.d(TAG, "duckVolume: instantly ducked exoPlayer.volume to $clampedTarget (normal was $userTargetVolume)")
+        duckLevel = targetVolume.coerceIn(0f, 1f)
+        applyVolume()
     }
 
-    /**
-     * Smoothly restores playback volume back to the user's pre-ducked level.
-     */
     fun restoreVolume(durationMs: Long = 200L) {
         microDuckJob?.cancel()
         volumeFadeJob?.cancel()
         _isDucked.value = false
-        val startVolume = exoPlayer.volume
-        val targetVolume = userTargetVolume.coerceIn(0.2f, 1.0f)
+        volumeFadeJob = scope.launch { moveDuckLevel(1f, durationMs) }
+    }
 
-        volumeFadeJob = scope.launch {
-            val steps = 8
-            val stepDelay = (durationMs / steps).coerceAtLeast(15L)
-            for (i in 1..steps) {
-                val fraction = i / steps.toFloat()
-                exoPlayer.volume = startVolume + (targetVolume - startVolume) * fraction
-                delay(stepDelay)
-            }
-            exoPlayer.volume = targetVolume
-            Log.d(TAG, "restoreVolume: restored exoPlayer.volume to $targetVolume")
+    /** Sets the listener's own volume (0..1). Ducking and fades work on top of it. */
+    fun setVolume(volume: Float) {
+        userTargetVolume = volume.coerceIn(0f, 1f)
+        applyVolume()
+    }
+
+    fun getVolume(): Float = userTargetVolume
+
+    /** "Fade between songs": the end of a song fades out and the next one fades in. */
+    private fun applyFade(positionMs: Long, durationMs: Long) {
+        val fadeMs = settings.crossfadeSeconds.value * 1000L
+        val level = if (fadeMs <= 0 || durationMs < fadeMs * 4 || _isFollowingHost.value) 1f else {
+            val out = (durationMs - positionMs).toFloat() / fadeMs
+            val into = (positionMs + 300f) / (fadeMs / 2f)
+            minOf(1f, out, into).coerceAtLeast(0f)
+        }
+        if (level != fadeLevel) {
+            fadeLevel = level
+            applyVolume()
         }
     }
 
-    /**
-     * Explicitly sets ExoPlayer volume directly (0f to 1f) and updates base target volume.
-     */
-    fun setVolume(volume: Float) {
-        microDuckJob?.cancel()
-        volumeFadeJob?.cancel()
-        val clamped = volume.coerceIn(0f, 1f)
-        userTargetVolume = clamped
-        exoPlayer.volume = clamped
-        _isDucked.value = false
-        Log.d(TAG, "setVolume: set to $clamped")
-    }
-
-    fun getVolume(): Float = exoPlayer.volume
-
     fun seekTo(positionMs: Long) {
+        if (blockedByHost()) return
         exoPlayer.seekTo(positionMs)
         _playbackPositionMs.value = positionMs
         savePlaybackState()
@@ -932,6 +909,9 @@ class AudioPlayerManager private constructor(private val appContext: Context) {
             seekTo(target)
         }
     }
+
+    private var savedQueueRef: List<SongItem>? = null
+    private var savedOriginalRef: List<SongItem>? = null
 
     fun savePlaybackState() {
         try {
@@ -952,21 +932,21 @@ class AudioPlayerManager private constructor(private val appContext: Context) {
             val queueList = _queue.value
             val qIdx = _currentIndex.value
 
-            val queueArray = JSONArray()
-            for (qItem in queueList) {
-                queueArray.put(songToJson(qItem))
-            }
-
             prefs.edit().apply {
                 putString("last_played_song_json", songToJson(song).toString())
                 putLong("last_playback_pos_ms", pos)
                 putLong("last_duration_ms", dur)
                 putString("last_playing_from", from)
-                putString("last_queue_json", queueArray.toString())
+                // The queue can be long, so it is only written when it really changed
+                if (queueList !== savedQueueRef || originalQueue !== savedOriginalRef) {
+                    putString("last_queue_json", JSONArray(queueList.map(::songToJson)).toString())
+                    putString("last_original_ids", JSONArray(originalQueue.map { it.id }).toString())
+                    savedQueueRef = queueList
+                    savedOriginalRef = originalQueue
+                }
                 putInt("last_queue_index", qIdx)
                 apply()
             }
-            Log.d(TAG, "Saved playback keyframe: '${song.title}' at ${pos}ms / ${dur}ms")
         } catch (e: Exception) {
             Log.w(TAG, "Error saving playback state: ${e.message}")
         }
@@ -1000,7 +980,14 @@ class AudioPlayerManager private constructor(private val appContext: Context) {
                     _durationMs.value = savedDuration
                     _playingFrom.value = savedFrom
                     _queue.value = if (savedQueue.isNotEmpty()) savedQueue else listOf(song)
-                    originalQueue = _queue.value.toList()
+                    originalQueue = try {
+                        val byId = _queue.value.associateBy { it.id }
+                        val ids = JSONArray(prefs.getString("last_original_ids", "[]"))
+                        List(ids.length()) { byId[ids.getString(it)] }.filterNotNull()
+                            .takeIf { it.size == _queue.value.size } ?: _queue.value
+                    } catch (_: Exception) {
+                        _queue.value
+                    }
                     _currentIndex.value = savedIndex.coerceIn(0, (_queue.value.size - 1).coerceAtLeast(0))
                     _isPlaying.value = false
                     _isBuffering.value = false
@@ -1022,7 +1009,8 @@ class AudioPlayerManager private constructor(private val appContext: Context) {
             put("durationSeconds", song.durationSeconds)
             put("durationText", song.durationText)
             put("thumbnailUrl", song.thumbnailUrl)
-            put("streamUrl", song.streamUrl ?: "")
+            // Internet links stop working after a few hours, so only files on the phone are remembered
+            put("streamUrl", song.streamUrl?.takeIf { it.startsWith("/") } ?: "")
             put("encryptedMediaUrl", song.encryptedMediaUrl ?: "")
         }
     }
@@ -1041,20 +1029,25 @@ class AudioPlayerManager private constructor(private val appContext: Context) {
         )
     }
 
+    /** The listener pressed Next. */
     fun playNext() {
+        if (blockedByHost()) return
+        val q = _queue.value
+        if (q.isNotEmpty() && indexOfCurrent(q) >= q.size - 1 && _repeatMode.value != RepeatMode.ALL) {
+            if (_isUnlimitedQueueEnabled.value) {
+                scope.launch { autoEnrichQueue(autoPlayNext = true) }
+            } else {
+                notifyUser("This is the last song in your queue")
+            }
+            return
+        }
+        advance()
+    }
+
+    private fun advance() {
         val q = _queue.value
         if (q.isEmpty()) return
-
-        // Always find current active song dynamically in queue to respect latest shuffle / reorders
-        val active = _currentSong.value
-        val currentIdx = if (active != null) {
-            val found = q.indexOfFirst { it.id == active.id }
-            if (found != -1) found else _currentIndex.value
-        } else {
-            _currentIndex.value
-        }
-
-        val nextIdx = (currentIdx + 1) % q.size
+        val nextIdx = (indexOfCurrent(q) + 1) % q.size
         _currentIndex.value = nextIdx
         playInternal(q[nextIdx])
 
@@ -1068,11 +1061,12 @@ class AudioPlayerManager private constructor(private val appContext: Context) {
 
     fun toggleUnlimitedQueue() {
         _isUnlimitedQueueEnabled.value = !_isUnlimitedQueueEnabled.value
+        prefs.edit().putBoolean("player_auto", _isUnlimitedQueueEnabled.value).apply()
         Log.d(TAG, "Unlimited queue toggled: ${_isUnlimitedQueueEnabled.value}")
         // If just enabled and we're near end, enrich immediately
         if (_isUnlimitedQueueEnabled.value) {
             val q = _queue.value
-            if (_currentIndex.value >= q.size - 3) {
+            if (indexOfCurrent(q) >= q.size - 3) {
                 scope.launch {
                     autoEnrichQueue(autoPlayNext = false)
                 }
@@ -1082,22 +1076,16 @@ class AudioPlayerManager private constructor(private val appContext: Context) {
 
     fun playPrevious(forcePreviousTrack: Boolean = false) {
         val q = _queue.value
-        if (q.isEmpty()) return
+        if (q.isEmpty() || blockedByHost()) return
         if (!forcePreviousTrack && exoPlayer.currentPosition > 3000) {
             exoPlayer.seekTo(0)
             _playbackPositionMs.value = 0L
             return
         }
 
-        val active = _currentSong.value
-        val currentIdx = if (active != null) {
-            val found = q.indexOfFirst { it.id == active.id }
-            if (found != -1) found else _currentIndex.value
-        } else {
-            _currentIndex.value
-        }
-
-        val prevIdx = if (currentIdx - 1 < 0) q.size - 1 else currentIdx - 1
+        val currentIdx = indexOfCurrent(q)
+        // Before the first song there is nothing, unless the whole queue repeats
+        val prevIdx = if (currentIdx > 0) currentIdx - 1 else if (_repeatMode.value == RepeatMode.ALL) q.size - 1 else 0
         _currentIndex.value = prevIdx
         playInternal(q[prevIdx])
     }
@@ -1121,11 +1109,7 @@ class AudioPlayerManager private constructor(private val appContext: Context) {
         } catch (e: Exception) {
             Log.w(TAG, "Error releasing equalizerManager: ${e.message}")
         }
-        try {
-            musicHapticsManager.release()
-        } catch (e: Exception) {
-            Log.w(TAG, "Error releasing musicHapticsManager: ${e.message}")
-        }
+        musicHapticsManager.cancelPending()
         try {
             exoPlayer.release()
         } catch (e: Exception) {
@@ -1138,6 +1122,8 @@ class AudioPlayerManager private constructor(private val appContext: Context) {
     }
 
     companion object {
+        private const val SONG_SCHEME = "aurio"
+
         @Volatile
         private var instance: AudioPlayerManager? = null
 

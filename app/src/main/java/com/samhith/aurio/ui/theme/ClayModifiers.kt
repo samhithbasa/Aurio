@@ -103,7 +103,7 @@ fun Modifier.clayButton(
     elevation: Dp = 6.dp,
     backgroundColor: Color? = null
 ): Modifier = this.appleGlassButton(
-    brush = gradient,
+    brush = backgroundColor?.let { androidx.compose.ui.graphics.SolidColor(it) } ?: gradient,
     cornerRadius = cornerRadius,
     elevation = elevation
 )

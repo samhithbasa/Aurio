@@ -1,7 +1,6 @@
 package com.samhith.aurio.ui.home
 
 import android.content.Intent
-import android.graphics.BitmapFactory
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -56,6 +55,7 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
+import com.samhith.aurio.ui.components.rememberAssetImage
 import com.samhith.aurio.data.settings.AppSettingsManager
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Refresh
@@ -112,6 +112,7 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.samhith.aurio.data.auth.UserAccount
 import com.samhith.aurio.data.music.MusicRepository
+import com.samhith.aurio.data.library.LibraryRepository
 import com.samhith.aurio.data.music.SongItem
 import com.samhith.aurio.data.player.AudioPlayerManager
 import com.samhith.aurio.ui.auth.aurioGlow
@@ -253,26 +254,10 @@ fun HomeScreen(
     }
 
     // Load Hero Banner Asset
-    val heroBannerBitmap: ImageBitmap? = remember {
-        try {
-            context.assets.open("Home_Screen_Banner.png").use { inputStream ->
-                BitmapFactory.decodeStream(inputStream)?.asImageBitmap()
-            }
-        } catch (_: Exception) {
-            null
-        }
-    }
+    val heroBannerBitmap: ImageBitmap? = rememberAssetImage("Home_Screen_Banner.webp")
 
     // Load Refresh Screen Asset
-    val refreshScreenBitmap: ImageBitmap? = remember {
-        try {
-            context.assets.open("Refresh_Screen.png").use { inputStream ->
-                BitmapFactory.decodeStream(inputStream)?.asImageBitmap()
-            }
-        } catch (_: Exception) {
-            null
-        }
-    }
+    val refreshScreenBitmap: ImageBitmap? = rememberAssetImage("Refresh_Screen.webp")
 
     // Curated Popular Artists with Verified High-Res CDN Photos
     val popularArtists = remember {
@@ -314,7 +299,7 @@ fun HomeScreen(
                 .statusBarsPadding()
                 .blur(if (isRefreshing) 20.dp else 0.dp)
                 .verticalScroll(scrollState)
-                .padding(bottom = 160.dp) // Space for floating MiniPlayer & Curved Nav Bar
+                .padding(bottom = 196.dp) // Space for floating MiniPlayer & Curved Nav Bar
         ) {
             // 1. Header Section
             HomeScreenHeader(
@@ -1256,7 +1241,7 @@ private fun HomeForYouSection(
                         Spacer(modifier = Modifier.height(2.dp))
 
                         Text(
-                            text = "Playlist • ${popularTracks.size} tracks",
+                            text = "Playlist • ${LibraryRepository.getInstance().likedSongIds.collectAsState().value.size} songs",
                             fontSize = 11.5.sp,
                             fontFamily = FontFamily.SansSerif,
                             color = ClaySecondaryLabel,
@@ -1883,7 +1868,7 @@ fun AppUpdatesDialog(
                 modifier = Modifier
                     .fillMaxWidth(0.92f)
                     .clip(RoundedCornerShape(24.dp))
-                    .background(ClaySurface)
+                    .background(ClaySheet)
                     .border(1.dp, ClayInset, RoundedCornerShape(24.dp))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -2093,7 +2078,7 @@ fun UserProfileDialog(
                 modifier = Modifier
                     .fillMaxWidth(0.88f)
                     .clip(RoundedCornerShape(24.dp))
-                    .background(ClaySurface)
+                    .background(ClaySheet)
                     .border(1.dp, ClayInset, RoundedCornerShape(24.dp))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },

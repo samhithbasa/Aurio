@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.samhith.aurio.data.player.HapticIntensity
 import com.samhith.aurio.data.player.MusicHapticsManager
+import com.samhith.aurio.ui.theme.ClaySheet
 import com.samhith.aurio.ui.theme.ClayLabel
 import com.samhith.aurio.ui.theme.ClaySecondaryLabel
 import com.samhith.aurio.ui.theme.ClayPrimary
@@ -89,7 +90,7 @@ fun MusicHapticsDialog(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = ClaySurface,
+        containerColor = ClaySheet,
         dragHandle = {
             Box(
                 modifier = Modifier
@@ -213,7 +214,7 @@ fun MusicHapticsDialog(
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = Color.White,
                             checkedTrackColor = ClayPrimary,
-                            uncheckedThumbColor = ClayInset,
+                            uncheckedThumbColor = ClaySecondaryLabel,
                             uncheckedTrackColor = ClayInset,
                             uncheckedBorderColor = ClayInset
                         )
@@ -282,7 +283,7 @@ fun MusicHapticsDialog(
                                     fontFamily = FontFamily.SansSerif
                                 )
                                 Text(
-                                    text = if (isPlaying) "Synthesizing low-end kicks & transients" else "Press play to feel the rhythm in your hands",
+                                    text = if (isPlaying) "Following the beat of this song" else "Press play to feel the rhythm in your hands",
                                     color = ClaySecondaryLabel,
                                     fontSize = 11.sp,
                                     fontFamily = FontFamily.SansSerif

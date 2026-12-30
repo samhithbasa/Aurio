@@ -30,7 +30,18 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import kotlin.math.roundToInt
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -48,6 +59,7 @@ import com.samhith.aurio.data.player.EqualizerManager
 import com.samhith.aurio.data.player.EqualizerPreset
 import com.samhith.aurio.ui.auth.aurioGlow
 import com.samhith.aurio.ui.theme.ClayBackground
+import com.samhith.aurio.ui.theme.ClaySheet
 import com.samhith.aurio.ui.theme.ClayLabel
 import com.samhith.aurio.ui.theme.ClaySecondaryLabel
 import com.samhith.aurio.ui.theme.ClayPrimary
@@ -82,7 +94,7 @@ fun EqualizerDialog(
                 .appleGlassCard(
                     cornerRadius = 28.dp,
                     elevation = 16.dp,
-                    gradient = AppleGlassCardGradient,
+                    backgroundColor = ClaySheet,
                     strokeWidth = 1.2.dp,
                     glowColor = ClayPrimary.copy(alpha = 0.25f)
                 )
@@ -127,7 +139,7 @@ fun EqualizerDialog(
                             colors = SwitchDefaults.colors(
                                 checkedThumbColor = Color.White,
                                 checkedTrackColor = ClayPrimary,
-                                uncheckedThumbColor = ClayInset,
+                                uncheckedThumbColor = ClaySecondaryLabel,
                                 uncheckedTrackColor = ClayInset
                             )
                         )
@@ -222,21 +234,11 @@ fun EqualizerDialog(
 
                             Spacer(modifier = Modifier.height(4.dp))
 
-                            // Compact vertical slider representation
-                            Slider(
-                                value = level.toFloat(),
-                                onValueChange = {
-                                    equalizerManager.setBandLevel(index, it.toInt())
-                                },
-                                valueRange = -10f..10f,
-                                steps = 19,
+                            VerticalLevelSlider(
+                                level = level,
                                 enabled = isEnabled,
-                                colors = SliderDefaults.colors(
-                                    thumbColor = ClayPrimary,
-                                    activeTrackColor = ClayPrimary,
-                                    inactiveTrackColor = ClayInset
-                                ),
-                                modifier = Modifier.height(110.dp)
+                                label = freq,
+                                onLevelChange = { equalizerManager.setBandLevel(index, it) }
                             )
 
                             Spacer(modifier = Modifier.height(4.dp))
@@ -291,5 +293,52 @@ fun EqualizerDialog(
                 )
             }
         }
+    }
+}
+
+/** An upright slider from -10 to +10 dB. Drag anywhere on it, or tap where the level should be. */
+@Composable
+private fun VerticalLevelSlider(level: Int, enabled: Boolean, label: String, onLevelChange: (Int) -> Unit) {
+    val current by androidx.compose.runtime.rememberUpdatedState(onLevelChange)
+    val color = if (enabled) ClayPrimary else ClaySecondaryLabel.copy(alpha = 0.5f)
+    androidx.compose.foundation.Canvas(
+        modifier = Modifier
+            .width(44.dp)
+            .height(140.dp)
+            .semantics {
+                contentDescription = "$label, $level decibels"
+                setProgress { value ->
+                    current(value.roundToInt().coerceIn(-10, 10))
+                    true
+                }
+                progressBarRangeInfo = ProgressBarRangeInfo(level.toFloat(), -10f..10f, 19)
+            }
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
+                val pad = 12.dp.toPx()
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    var y = down.position.y
+                    down.consume()
+                    while (true) {
+                        val part = 1f - ((y - pad) / (size.height - 2 * pad)).coerceIn(0f, 1f)
+                        current((part * 20 - 10).roundToInt())
+                        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                        y = change.position.y
+                        change.consume()
+                    }
+                }
+            }
+    ) {
+        val pad = 12.dp.toPx()
+        val x = size.width / 2
+        val zero = size.height / 2
+        val y = pad + (10 - level) / 20f * (size.height - 2 * pad)
+        val line = 5.dp.toPx()
+        drawLine(ClayInset, Offset(x, pad), Offset(x, size.height - pad), line, StrokeCap.Round)
+        drawLine(color, Offset(x, zero), Offset(x, y), line, StrokeCap.Round)
+        drawCircle(Color.White, 11.dp.toPx(), Offset(x, y))
+        drawCircle(color, 8.dp.toPx(), Offset(x, y))
     }
 }

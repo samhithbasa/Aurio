@@ -1,6 +1,5 @@
 package com.samhith.aurio.ui.auth
 
-import android.graphics.BitmapFactory
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -39,6 +38,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.samhith.aurio.ui.components.rememberAssetImage
 import com.samhith.aurio.data.auth.AuthRepository
 import com.samhith.aurio.data.auth.UserAccount
 import com.samhith.aurio.ui.theme.AurioFontFamily
@@ -61,7 +61,7 @@ import com.samhith.aurio.ui.theme.ClayPrimaryGradient
 fun AuthScreen(
     onLoginSuccess: (UserAccount) -> Unit,
     onGoogleLoginSuccess: (UserAccount) -> Unit,
-    onRegistrationSuccess: () -> Unit,
+    onRegistrationSuccess: (String) -> Unit,
     logoBitmap: ImageBitmap?,
     modifier: Modifier = Modifier
 ) {
@@ -70,15 +70,7 @@ fun AuthScreen(
     val scope = rememberCoroutineScope()
 
     // Load background asset
-    val backgroundBitmap: ImageBitmap? = remember {
-        try {
-            context.assets.open("Login_Background.png").use { inputStream ->
-                android.graphics.BitmapFactory.decodeStream(inputStream)?.asImageBitmap()
-            }
-        } catch (_: Exception) {
-            null
-        }
-    }
+    val backgroundBitmap: ImageBitmap? = rememberAssetImage("Login_Background.webp")
 
     val scrollState = rememberScrollState()
 
@@ -189,7 +181,7 @@ fun AuthScreen(
                             Toast.makeText(
                                 context,
                                 result.exceptionOrNull()?.message ?: "Login failed",
-                                Toast.LENGTH_SHORT
+                                Toast.LENGTH_LONG
                             ).show()
                         }
                     }
@@ -205,15 +197,13 @@ fun AuthScreen(
                                 Toast.makeText(
                                     context,
                                     errorMsg.ifBlank { "Google sign in could not be completed" },
-                                    Toast.LENGTH_SHORT
+                                    Toast.LENGTH_LONG
                                 ).show()
                             }
                         }
                     }
                 },
-                onRegistrationComplete = {
-                    onRegistrationSuccess()
-                },
+                onRegistrationComplete = onRegistrationSuccess,
                 logoBitmap = logoBitmap,
                 modifier = Modifier.fillMaxWidth(0.90f)
             )

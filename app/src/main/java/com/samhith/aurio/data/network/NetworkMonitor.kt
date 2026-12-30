@@ -81,6 +81,16 @@ class NetworkMonitor private constructor(context: Context) {
         }
     }
 
+    /** True when the internet comes from the SIM card and not from Wi-Fi. */
+    fun isOnMobileData(): Boolean = try {
+        val capabilities = connectivityManager.getNetworkCapabilities(connectivityManager.activeNetwork)
+        capabilities != null &&
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) &&
+            !capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+    } catch (_: Exception) {
+        false
+    }
+
     companion object {
         @Volatile
         private var INSTANCE: NetworkMonitor? = null

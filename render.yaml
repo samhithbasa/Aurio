@@ -1,0 +1,19 @@
+# Render reads this: New > Blueprint > choose this repository. It then asks for the secret values.
+services:
+  - type: web
+    name: aurio-server
+    runtime: python
+    plan: free
+    rootDir: server
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app:app --host 0.0.0.0 --port $PORT --proxy-headers
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.13.12"
+      - key: MONGODB_DB
+        value: aurio
+      - key: MONGODB_URI
+        sync: false
+      - key: GOOGLE_WEB_CLIENT_ID
+        sync: false

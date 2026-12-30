@@ -51,28 +51,9 @@ class AurioAudioService : MediaSessionService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
-        val session = MediaSession.Builder(this, player)
+        val session = MediaSession.Builder(this, QueuePlayer(player, playerManager))
             .setId("AurioMediaSession")
             .setSessionActivity(sessionActivityPendingIntent)
-            .setCallback(object : MediaSession.Callback {
-                override fun onPlayerCommandRequest(
-                    session: MediaSession,
-                    controller: MediaSession.ControllerInfo,
-                    playerCommand: Int
-                ): Int {
-                    when (playerCommand) {
-                        Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> {
-                            playerManager.playNext()
-                            return androidx.media3.session.SessionResult.RESULT_SUCCESS
-                        }
-                        Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> {
-                            playerManager.playPrevious()
-                            return androidx.media3.session.SessionResult.RESULT_SUCCESS
-                        }
-                    }
-                    return super.onPlayerCommandRequest(session, controller, playerCommand)
-                }
-            })
             .build()
 
         mediaSession = session
@@ -83,7 +64,7 @@ class AurioAudioService : MediaSessionService() {
             .setNotificationId(NOTIFICATION_ID)
             .build()
             .apply {
-                setSmallIcon(R.drawable.ic_aurio_app_logo)
+                setSmallIcon(R.drawable.ic_aurio_notification)
             }
         setMediaNotificationProvider(notificationProvider)
         Log.d(TAG, "MediaSession created, added to service, and notification provider set with Aurio logo")
@@ -159,5 +140,47 @@ class AurioAudioService : MediaSessionService() {
             Log.d(TAG, "onDestroy: player still active, skipping AudioPlayerManager.release()")
         }
         super.onDestroy()
+    }
+}
+
+/**
+ * ExoPlayer holds one song at a time, so on its own it says "there is no next song" and Android hides the
+ * Next button on the lock screen, headphones and watches. This adds Next and Previous from Aurio's queue.
+ */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+private class QueuePlayer(
+    player: Player,
+    private val manager: AudioPlayerManager
+) : androidx.media3.common.ForwardingSimpleBasePlayer(player) {
+
+    override fun getState(): State {
+        val state = super.getState()
+        return state.buildUpon()
+            .setAvailableCommands(
+                state.availableCommands.buildUpon()
+                    .addAll(
+                        Player.COMMAND_SEEK_TO_NEXT,
+                        Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
+                        Player.COMMAND_SEEK_TO_PREVIOUS,
+                        Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM
+                    )
+                    .build()
+            )
+            .build()
+    }
+
+    override fun handleSeek(
+        mediaItemIndex: Int,
+        positionMs: Long,
+        seekCommand: Int
+    ): com.google.common.util.concurrent.ListenableFuture<*> {
+        when (seekCommand) {
+            Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> manager.playNext()
+            Player.COMMAND_SEEK_TO_PREVIOUS -> manager.playPrevious()
+            Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> manager.playPrevious(forcePreviousTrack = true)
+            Player.COMMAND_SEEK_TO_DEFAULT_POSITION -> return super.handleSeek(mediaItemIndex, positionMs, seekCommand)
+            else -> manager.seekTo(positionMs.coerceAtLeast(0L))
+        }
+        return com.google.common.util.concurrent.Futures.immediateVoidFuture()
     }
 }

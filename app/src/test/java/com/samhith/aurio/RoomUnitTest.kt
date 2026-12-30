@@ -1,30 +1,20 @@
 package com.samhith.aurio
 
-import com.samhith.aurio.data.auth.UserAccount
-import com.samhith.aurio.data.room.MockRoomData
 import com.samhith.aurio.data.room.Room
 import com.samhith.aurio.data.room.RoomMessage
+import com.samhith.aurio.data.music.SongItem
 import com.samhith.aurio.data.room.RoomParticipant
-import com.samhith.aurio.data.room.RoomRepository
-import kotlinx.coroutines.runBlocking
+import com.samhith.aurio.data.room.SongRequest
+import com.samhith.aurio.data.room.SongRequestStatus
+import com.samhith.aurio.data.room.SongRequestType
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Unit test suite verifying Listen Together data models, JSON serialization,
- * room code generation, and RoomRepository operations.
+ * The room data that travels between phones.
  */
 class RoomUnitTest {
-
-    @Test
-    fun testRoomCodeGeneration() {
-        val code = MockRoomData.generateRoomCode()
-        assertEquals(4, code.length)
-        assertTrue(code.all { it.isDigit() })
-    }
 
     @Test
     fun testRoomJsonSerialization() {
@@ -104,53 +94,13 @@ class RoomUnitTest {
     }
 
     @Test
-    fun testRoomRepositoryLocalFallbackCRUD() = runBlocking {
-        val repository = RoomRepository.getInstance()
-        val mockUser = UserAccount(
-            email = "test@aurio.app",
-            displayName = "Tester",
-            supabaseId = "usr_test_999"
-        )
-
-        // 1. Create Room
-        val createResult = repository.createRoom(
-            name = "Test Room",
-            isPublic = true,
-            host = mockUser,
-            tags = listOf("Test", "Live")
-        )
-        assertTrue(createResult.isSuccess)
-        val room = createResult.getOrThrow()
-        assertNotNull(room.id)
-        assertEquals("Test Room", room.name)
-
-        // 2. Query Room by Code
-        val foundRoom = repository.getRoomByCode(room.code)
-        assertNotNull(foundRoom)
-        assertEquals(room.id, foundRoom?.id)
-
-        // 3. Send Message
-        val msgResult = repository.sendMessage(room.id, mockUser, "Hello Room!")
-        assertTrue(msgResult.isSuccess)
-        val messages = repository.getMessages(room.id)
-        assertTrue(messages.any { it.text == "Hello Room!" })
-
-        // 4. Update Playback
-        val updateResult = repository.updateRoomPlayback(
-            roomId = room.id,
-            songId = "song_123",
-            songTitle = "Starboy",
-            songArtist = "The Weeknd",
-            songThumbnail = "https://thumb.url",
-            isPlaying = true,
-            positionMs = 12000L
-        )
-        assertTrue(updateResult.isSuccess)
-
-        // 5. Query updated room
-        val updatedRoom = repository.getRoomById(room.id)
-        assertEquals("song_123", updatedRoom?.currentSongId)
-        assertEquals("Starboy", updatedRoom?.currentSongTitle)
-        assertTrue(updatedRoom?.isPlaying == true)
+    fun songTitlesWithBracketsSurviveARequest() {
+        val song = SongItem(id = "s1", title = "Tum Hi Ho [From \"Aashiqui 2\"]", artist = "Arijit Singh")
+        val request = SongRequest("r1", "room1", song, "u2", "Sneha", SongRequestType.PLAY_NEXT)
+        val read = SongRequest.fromMessageText(request.toMessageText())
+        assertEquals(song.title, read?.song?.title)
+        assertEquals(SongRequestType.PLAY_NEXT, read?.requestType)
+        val answer = "✅ Host accepted '${song.title}' [STATUS_UPDATE:ACCEPTED:r1]"
+        assertEquals("r1" to SongRequestStatus.ACCEPTED, SongRequest.parseStatusUpdate(answer))
     }
 }

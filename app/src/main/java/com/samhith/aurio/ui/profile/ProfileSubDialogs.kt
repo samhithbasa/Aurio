@@ -5,6 +5,8 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -112,10 +114,13 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.samhith.aurio.data.auth.AuthRepository
 import com.samhith.aurio.data.auth.UserAccount
+import com.samhith.aurio.data.player.EqualizerManager
+import com.samhith.aurio.data.player.EqualizerPreset
 import com.samhith.aurio.data.settings.AppSettingsManager
 import com.samhith.aurio.ui.auth.aurioGlow
 import kotlinx.coroutines.launch
 import java.io.File
+import com.samhith.aurio.ui.theme.ClaySheet
 import com.samhith.aurio.ui.theme.ClayLabel
 import com.samhith.aurio.ui.theme.ClayPrimary
 import com.samhith.aurio.ui.theme.ClaySurface
@@ -171,7 +176,7 @@ fun EditProfileDialog(
                     .fillMaxWidth(0.92f)
                     .fillMaxHeight(0.85f)
                     .clip(RoundedCornerShape(26.dp))
-                    .background(ClaySurface)
+                    .background(ClaySheet)
                     .border(1.2.dp, ClayInset, RoundedCornerShape(26.dp))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -377,8 +382,8 @@ fun AccountInfoDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val userId = if (!user?.supabaseId.isNullOrBlank()) {
-        user!!.supabaseId
+    val userId = if (!user?.userId.isNullOrBlank()) {
+        user!!.userId
     } else {
         "AURIO-" + (user?.email?.hashCode() ?: 12345678).toString().takeLast(8).uppercase()
     }
@@ -402,7 +407,7 @@ fun AccountInfoDialog(
                 modifier = Modifier
                     .fillMaxWidth(0.92f)
                     .clip(RoundedCornerShape(26.dp))
-                    .background(ClaySurface)
+                    .background(ClaySheet)
                     .border(1.2.dp, ClayInset, RoundedCornerShape(26.dp))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -477,7 +482,7 @@ fun AccountInfoDialog(
                             }
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "100% Free Forever • No Ads • Lossless Audio",
+                                text = "100% Free Forever • No Ads • 320 kbps Audio",
                                 color = ClaySecondaryLabel,
                                 fontSize = 12.sp
                             )
@@ -518,7 +523,7 @@ fun AccountInfoDialog(
                 )
                 AccountDetailRow(
                     label = "Email Address",
-                    value = user?.email ?: "user@aurio.app"
+                    value = user?.email.orEmpty()
                 )
                 AccountDetailRow(
                     label = "Phone Number",
@@ -530,7 +535,7 @@ fun AccountInfoDialog(
                 )
                 AccountDetailRow(
                     label = "Member Since",
-                    value = user?.memberSince ?: "September 2024"
+                    value = user?.memberSince?.ifBlank { null } ?: "Not known on this phone"
                 )
                 AccountDetailRow(
                     label = "Downloaded Tracks",
@@ -568,10 +573,8 @@ fun PrivacySocialDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    var isPublicProfile by remember { mutableStateOf(true) }
-    var shareListeningActivity by remember { mutableStateOf(true) }
-    var allowRoomRequests by remember { mutableStateOf(true) }
-    var showActiveStatus by remember { mutableStateOf(true) }
+    val settingsManager = remember { AppSettingsManager.getInstance(context) }
+    val allowRoomRequests by settingsManager.allowSongRequests.collectAsState()
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -592,7 +595,7 @@ fun PrivacySocialDialog(
                 modifier = Modifier
                     .fillMaxWidth(0.92f)
                     .clip(RoundedCornerShape(26.dp))
-                    .background(ClaySurface)
+                    .background(ClaySheet)
                     .border(1.2.dp, ClayInset, RoundedCornerShape(26.dp))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -631,85 +634,26 @@ fun PrivacySocialDialog(
 
                 Spacer(modifier = Modifier.height(18.dp))
 
-                // Privacy Switch 1
-                PrivacyToggleRow(
-                    title = "Public Profile Visibility",
-                    subtitle = "Allow other users in Listen Together rooms to view your profile and playlists",
-                    icon = Icons.Default.Visibility,
-                    checked = isPublicProfile,
-                    onCheckedChange = { isPublicProfile = it }
-                )
-
-                // Privacy Switch 2
-                PrivacyToggleRow(
-                    title = "Share Live Listening Activity",
-                    subtitle = "Display currently playing song badges when participating in live rooms",
-                    icon = Icons.Default.Headphones,
-                    checked = shareListeningActivity,
-                    onCheckedChange = { shareListeningActivity = it }
-                )
-
-                // Privacy Switch 3
                 PrivacyToggleRow(
                     title = "Allow Room Song Requests",
-                    subtitle = "Let room members suggest and queue songs for you to approve as DJ host",
+                    subtitle = "People in the rooms you host can ask for songs, and you choose. When off, requests are declined for you.",
                     icon = Icons.Default.Groups,
                     checked = allowRoomRequests,
-                    onCheckedChange = { allowRoomRequests = it }
+                    onCheckedChange = { settingsManager.setAllowSongRequests(it) }
                 )
-
-                // Privacy Switch 4
-                PrivacyToggleRow(
-                    title = "Online Activity Status",
-                    subtitle = "Show green active pulse indicator when listening to music",
-                    icon = Icons.Default.AutoAwesome,
-                    checked = showActiveStatus,
-                    onCheckedChange = { showActiveStatus = it }
+                Text(
+                    text = "Listen Together shows your name, your photo and nothing else to the people in the same room. " +
+                        "Your liked songs, playlists and history stay on this phone.",
+                    color = ClaySecondaryLabel,
+                    fontSize = 12.5.sp,
+                    lineHeight = 17.sp,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp)
                 )
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // Clear Search History & Cache Action
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(ClaySurface)
-                        .clickable {
-                            Toast.makeText(context, "Search history cleared 🧹", Toast.LENGTH_SHORT).show()
-                        }
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.DeleteSweep,
-                        contentDescription = "Clear",
-                        tint = ClayPrimary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column {
-                        Text(
-                            text = "Clear Search History",
-                            color = ClayLabel,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                        Text(
-                            text = "Remove recent queries and artist searches",
-                            color = ClaySecondaryLabel,
-                            fontSize = 11.5.sp
-                        )
-                    }
-                }
 
                 Spacer(modifier = Modifier.height(20.dp))
 
                 Button(
-                    onClick = {
-                        Toast.makeText(context, "Privacy preferences saved ✅", Toast.LENGTH_SHORT).show()
-                        onDismiss()
-                    },
+                    onClick = onDismiss,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(46.dp)
@@ -717,7 +661,7 @@ fun PrivacySocialDialog(
                     colors = ButtonDefaults.buttonColors(containerColor = ClayPrimary)
                 ) {
                     Text(
-                        text = "Save Preferences",
+                        text = "Done",
                         color = Color.White,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold
@@ -756,7 +700,7 @@ fun AppFeaturesDialog(
                     .fillMaxWidth(0.92f)
                     .fillMaxHeight(0.88f)
                     .clip(RoundedCornerShape(26.dp))
-                    .background(ClaySurface)
+                    .background(ClaySheet)
                     .border(1.2.dp, ClayInset, RoundedCornerShape(26.dp))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -782,7 +726,7 @@ fun AppFeaturesDialog(
                             fontFamily = FontFamily.SansSerif
                         )
                         Text(
-                            text = "How Aurio outperforms other music apps",
+                            text = "What you can do with it",
                             color = ClayPrimary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium
@@ -807,40 +751,35 @@ fun AppFeaturesDialog(
                 FeatureComparisonCard(
                     icon = Icons.Default.Groups,
                     title = "Real-Time Listen Together Rooms",
-                    aurioFeature = "Sub-50ms synchronized listening with group chat, host DJ controls, and instant song request dialogs.",
-                    competitorComparison = "Spotify requires Premium for group sessions; Apple Music has no native synchronized rooms."
+                    aurioFeature = "Everyone in the room hears the same song at the same moment, with chat and song requests."
                 )
 
                 // Feature Item 2
                 FeatureComparisonCard(
                     icon = Icons.Default.Vibration,
-                    title = "Apple Music Beat-Sync Haptics",
-                    aurioFeature = "Dynamic tactile vibration synthesizer that analyzes kick drums and bass frequencies in real time.",
-                    competitorComparison = "Only Apple Music on iOS offers music haptics; Aurio brings hardware beat vibrations to Android."
+                    title = "Beat Haptics",
+                    aurioFeature = "Your phone follows the beat of the song and taps along with it."
                 )
 
                 // Feature Item 3
                 FeatureComparisonCard(
                     icon = Icons.Default.GraphicEq,
-                    title = "Dual Lossless Streaming Engines",
-                    aurioFeature = "JioSaavn 320kbps Lossless + YouTube Music fallback with 100M+ tracks and instant audio playback.",
-                    competitorComparison = "Standard Spotify streams at 160kbps with audio ads on free tier; Aurio is 100% ad-free 320kbps."
+                    title = "Two Music Sources",
+                    aurioFeature = "Up to 320 kbps, with a second source when a song is missing from the first."
                 )
 
                 // Feature Item 4
                 FeatureComparisonCard(
                     icon = Icons.Default.Download,
                     title = "Unlimited Offline Downloads & Imports",
-                    aurioFeature = "Download any song in high quality for offline listening + import your own local MP3s with custom cover art.",
-                    competitorComparison = "Competitors lock offline downloads behind paid monthly subscriptions."
+                    aurioFeature = "Download any song in high quality for offline listening + import your own local MP3s with custom cover art."
                 )
 
                 // Feature Item 5
                 FeatureComparisonCard(
                     icon = Icons.Default.Podcasts,
                     title = "Spotify Playlist 1-Click Importer",
-                    aurioFeature = "Paste any public Spotify playlist URL to instantly convert and import all tracks into your Aurio library.",
-                    competitorComparison = "Most music apps don't let you cross-import playlists from other platforms for free."
+                    aurioFeature = "Paste any public Spotify playlist URL to instantly convert and import all tracks into your Aurio library."
                 )
 
                 Spacer(modifier = Modifier.height(16.dp))
@@ -880,19 +819,26 @@ fun AppSettingsDialog(
     val downloadQuality by settingsManager.downloadQuality.collectAsState()
     val isWifiOnly by settingsManager.isWifiOnlyStreaming.collectAsState()
     val isBeatHaptics by settingsManager.isBeatHapticsEnabled.collectAsState()
-    val equalizerPreset by settingsManager.equalizerPreset.collectAsState()
+    val fadeSeconds by settingsManager.crossfadeSeconds.collectAsState()
+    val isFloatingPlayer by settingsManager.isFloatingPlayerEnabled.collectAsState()
+    var canFloat by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
+    LifecycleResumeEffect(Unit) {
+        canFloat = Settings.canDrawOverlays(context)
+        onPauseOrDispose { }
+    }
+    val equalizer = remember { EqualizerManager.getInstance(context) }
+    val eqEnabled by equalizer.isEnabled.collectAsState()
+    val eqPreset by equalizer.currentPreset.collectAsState()
     val isHeyMelo by settingsManager.isHeyMeloEnabled.collectAsState()
     val isVoiceEnrolled by settingsManager.hasCompletedVoiceEnrollment.collectAsState()
     val assistantVoicePersona by settingsManager.assistantVoicePersona.collectAsState()
     val assistantManager = remember { com.samhith.aurio.data.voice.VoiceAssistantManager.getInstance(context) }
-    val voiceProfileManager = remember { com.samhith.aurio.data.voice.VoiceProfileManager.getInstance(context) }
     var showVoiceEnrollmentDialog by remember { mutableStateOf(false) }
     var cacheSizeMb by remember {
         mutableStateOf(String.format("%.1f MB", settingsManager.getCacheSizeBytes() / (1024.0 * 1024.0)))
     }
 
-    val qualityOptions = listOf("Lossless (320 kbps)", "High (256 kbps)", "Normal (160 kbps)", "Data Saver (96 kbps)")
-    val eqOptions = listOf("Aurio Dynamic Bass", "Acoustic", "Vocal Booster", "Electronic", "Flat")
+    val qualityOptions = AppSettingsManager.QUALITIES
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -914,7 +860,7 @@ fun AppSettingsDialog(
                     .fillMaxWidth(0.92f)
                     .fillMaxHeight(0.88f)
                     .clip(RoundedCornerShape(26.dp))
-                    .background(ClaySurface)
+                    .background(ClaySheet)
                     .border(1.2.dp, ClayInset, RoundedCornerShape(26.dp))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -956,32 +902,17 @@ fun AppSettingsDialog(
                 // Section 1: Playback Quality
                 SectionHeader("AUDIO STREAMING")
                 qualityOptions.forEach { quality ->
-                    val isSelected = quality == streamingQuality
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (isSelected) ClayInset else Color.Transparent)
-                            .clickable { settingsManager.setStreamingQuality(quality) }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = quality,
-                            color = if (isSelected) ClayLabel else ClaySecondaryLabel,
-                            fontSize = 13.5.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
-                        )
-                        if (isSelected) {
-                            Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = "Selected",
-                                tint = ClayPrimary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
+                    ChoiceRow(quality, quality == streamingQuality) { settingsManager.setStreamingQuality(quality) }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                SectionHeader("DOWNLOAD QUALITY")
+                qualityOptions.forEach { quality ->
+                    ChoiceRow(quality, quality == downloadQuality) { settingsManager.setDownloadQuality(quality) }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                SectionHeader("FADE BETWEEN SONGS")
+                listOf(0 to "Off", 3 to "3 seconds", 6 to "6 seconds").forEach { (seconds, label) ->
+                    ChoiceRow(label, seconds == fadeSeconds) { settingsManager.setCrossfadeSeconds(seconds) }
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))
@@ -990,7 +921,7 @@ fun AppSettingsDialog(
                 SectionHeader("VOICE ASSISTANT")
                 PrivacyToggleRow(
                     title = "Hey Melo Hands-Free",
-                    subtitle = "Say \"Hey Melo\" to pause, skip, like, or adjust volume (100% on-device)",
+                    subtitle = "Say \"Hey Melo\" to pause, skip, like, or change the volume. Your phone listens for \"Hey Melo\" by itself; the command after it goes to your phone's speech service",
                     icon = Icons.Default.Mic,
                     checked = isHeyMelo,
                     onCheckedChange = { enable ->
@@ -1084,7 +1015,7 @@ fun AppSettingsDialog(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = if (isVoiceEnrolled) "Retrain Voice Model (3 Steps)" else "Set Up Voice Match",
+                            text = "Test Hey Melo on this phone",
                             color = ClayPrimary,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold
@@ -1095,38 +1026,6 @@ fun AppSettingsDialog(
                             tint = ClayPrimary,
                             modifier = Modifier.size(18.dp)
                         )
-                    }
-
-                    if (isVoiceEnrolled) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(ClayInset)
-                                .clickable {
-                                    voiceProfileManager.deleteProfile()
-                                    settingsManager.setVoiceEnrollmentCompleted(false)
-                                    settingsManager.setHeyMeloEnabled(false)
-                                    showVoiceEnrollmentDialog = true
-                                }
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = "Delete & Retake Voice Recognition",
-                                color = Color(0xFFFF5252),
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Icon(
-                                imageVector = Icons.Default.DeleteSweep,
-                                contentDescription = null,
-                                tint = Color(0xFFFF5252),
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
                     }
                 }
 
@@ -1146,32 +1045,10 @@ fun AppSettingsDialog(
 
                 // Section 3: Equalizer
                 SectionHeader("EQUALIZER PRESETS")
-                eqOptions.forEach { eq ->
-                    val isSelected = eq == equalizerPreset
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (isSelected) ClayInset else Color.Transparent)
-                            .clickable { settingsManager.setEqualizerPreset(eq) }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = eq,
-                            color = if (isSelected) ClayLabel else ClaySecondaryLabel,
-                            fontSize = 13.5.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
-                        )
-                        if (isSelected) {
-                            Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = "Selected",
-                                tint = ClayPrimary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
+                EqualizerPreset.entries.filter { it != EqualizerPreset.CUSTOM }.forEach { preset ->
+                    ChoiceRow(preset.displayName, eqEnabled && preset == eqPreset) {
+                        equalizer.setEnabled(preset != EqualizerPreset.FLAT)
+                        equalizer.setPreset(preset)
                     }
                 }
 
@@ -1179,6 +1056,24 @@ fun AppSettingsDialog(
 
                 // Section 4: Downloads & Storage
                 SectionHeader("DOWNLOADS & STORAGE")
+                PrivacyToggleRow(
+                    title = "Floating Player",
+                    subtitle = "A small player at the top of the screen while you use other apps",
+                    icon = Icons.Default.GraphicEq,
+                    checked = isFloatingPlayer && canFloat,
+                    onCheckedChange = { on ->
+                        settingsManager.setFloatingPlayerEnabled(on)
+                        if (on && !canFloat) {
+                            Toast.makeText(context, "Allow Aurio to show over other apps, then come back", Toast.LENGTH_LONG).show()
+                            context.startActivity(
+                                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+                            )
+                        }
+                    }
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
                 PrivacyToggleRow(
                     title = "Stream on Wi-Fi Only",
                     subtitle = "Prevent streaming over cellular data to save mobile data",
@@ -1295,7 +1190,7 @@ fun HelpSupportDialog(
                     .fillMaxWidth(0.92f)
                     .fillMaxHeight(0.88f)
                     .clip(RoundedCornerShape(26.dp))
-                    .background(ClaySurface)
+                    .background(ClaySheet)
                     .border(1.2.dp, ClayInset, RoundedCornerShape(26.dp))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -1514,7 +1409,7 @@ fun TermsPrivacyDialog(
                     .fillMaxWidth(0.92f)
                     .fillMaxHeight(0.88f)
                     .clip(RoundedCornerShape(26.dp))
-                    .background(ClaySurface)
+                    .background(ClaySheet)
                     .border(1.2.dp, ClayInset, RoundedCornerShape(26.dp))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -1565,7 +1460,7 @@ fun TermsPrivacyDialog(
 
                 LegalSection(
                     title = "2. Audio Streaming & Content Attribution",
-                    content = "All songs, albums, and artwork indexed by Aurio remain the intellectual property of their respective copyright holders, artists, and record labels. Streaming feeds are delivered through licensed public APIs and CDN nodes with fair-use attribution.",
+                    content = "All songs, albums, and artwork indexed by Aurio remain the intellectual property of their respective copyright holders, artists, and record labels. Aurio does not own the songs it plays.",
                     showDivider = true
                 )
 
@@ -1577,7 +1472,7 @@ fun TermsPrivacyDialog(
 
                 LegalSection(
                     title = "4. Privacy & Data Protection",
-                    content = "Aurio values your privacy. We do not sell your personal information or listening habits to third parties. Account authentication is secured via industry-standard Supabase PostgreSQL and Google Identity Services.",
+                    content = "Aurio values your privacy. We do not sell your personal information or listening habits to third parties. Your account is kept on Aurio's own server, and passwords are stored only in scrambled form. You can also sign in with Google.",
                     showDivider = true
                 )
 
@@ -1768,8 +1663,8 @@ private fun PrivacyToggleRow(
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.White,
                 checkedTrackColor = ClayPrimary,
-                uncheckedThumbColor = ClayInset,
-                uncheckedTrackColor = ClaySurface
+                uncheckedThumbColor = ClaySecondaryLabel,
+                uncheckedTrackColor = ClayInset
             )
         )
     }
@@ -1779,8 +1674,7 @@ private fun PrivacyToggleRow(
 private fun FeatureComparisonCard(
     icon: ImageVector,
     title: String,
-    aurioFeature: String,
-    competitorComparison: String
+    aurioFeature: String
 ) {
     Box(
         modifier = Modifier
@@ -1811,20 +1705,12 @@ private fun FeatureComparisonCard(
             Spacer(modifier = Modifier.height(6.dp))
 
             Text(
-                text = "✨ Aurio: $aurioFeature",
+                text = aurioFeature,
                 color = ClayLabel,
                 fontSize = 12.sp,
                 lineHeight = 16.sp
             )
 
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Text(
-                text = "⚡ Others: $competitorComparison",
-                color = ClaySecondaryLabel,
-                fontSize = 11.5.sp,
-                lineHeight = 15.sp
-            )
         }
     }
 }
@@ -1911,5 +1797,35 @@ private fun LegalSection(
             thickness = 0.8.dp,
             modifier = Modifier.padding(vertical = 10.dp)
         )
+    }
+}
+
+/** One line of a "choose one" list in Settings. */
+@Composable
+private fun ChoiceRow(label: String, isSelected: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (isSelected) ClayInset else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = label,
+            color = if (isSelected) ClayLabel else ClaySecondaryLabel,
+            fontSize = 13.5.sp,
+            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+        )
+        if (isSelected) {
+            Icon(
+                imageVector = Icons.Default.Check,
+                contentDescription = "Selected",
+                tint = ClayPrimary,
+                modifier = Modifier.size(18.dp)
+            )
+        }
     }
 }

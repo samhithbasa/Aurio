@@ -1,30 +1,39 @@
 package com.samhith.aurio.data.room
 
+import android.os.SystemClock
 import android.util.Log
+import androidx.media3.common.Player
 import com.samhith.aurio.data.auth.UserAccount
+import com.samhith.aurio.data.music.MusicRepository
 import com.samhith.aurio.data.music.SongItem
+import com.samhith.aurio.data.net.AurioApi
 import com.samhith.aurio.data.player.AudioPlayerManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
 import kotlin.math.abs
 
 /**
- * Real-time coordinator for an active listening room session.
- * Synchronizes playback state between Host and Listeners, manages live participants,
- * and handles in-room chat message streams.
+ * One live room. A single open connection to the server carries the host's exact place in the song, the
+ * people list and the chat. All state here is touched on the main thread only.
  */
 class RoomSessionManager private constructor() {
 
-    private val TAG = "RoomSessionManager"
     private val repository = RoomRepository.getInstance()
-    private val scope = CoroutineScope(Dispatchers.Main + Job())
+    private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
 
     private val _activeRoom = MutableStateFlow<Room?>(null)
     val activeRoom: StateFlow<Room?> = _activeRoom.asStateFlow()
@@ -44,371 +53,377 @@ class RoomSessionManager private constructor() {
     private val _requestStatuses = MutableStateFlow<Map<String, SongRequestStatus>>(emptyMap())
     val requestStatuses: StateFlow<Map<String, SongRequestStatus>> = _requestStatuses.asStateFlow()
 
-    private val _isSyncing = MutableStateFlow(false)
-    val isSyncing: StateFlow<Boolean> = _isSyncing.asStateFlow()
+    private val _isConnected = MutableStateFlow(false)
+    val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()
 
-    private var syncJob: Job? = null
-    private var currentPlayerManager: AudioPlayerManager? = null
-    private var currentUser: UserAccount? = null
-
-    /**
-     * Extracts and updates song requests and their accepted/declined statuses from room messages.
-     */
-    private fun processIncomingMessages(messagesList: List<RoomMessage>) {
-        val currentStatusMap = _requestStatuses.value.toMutableMap()
-        for (msg in messagesList) {
-            val statusUpdate = SongRequest.parseStatusUpdate(msg.text)
-            if (statusUpdate != null) {
-                currentStatusMap[statusUpdate.first] = statusUpdate.second
-            }
-        }
-        _requestStatuses.value = currentStatusMap
-
-        if (_isHost.value) {
-            val requestsInChat = messagesList.mapNotNull { SongRequest.fromMessageText(it.text) }
-            val currentPending = _pendingRequests.value.filter { req ->
-                val status = currentStatusMap[req.id] ?: req.status
-                status == SongRequestStatus.PENDING
-            }.toMutableList()
-
-            for (req in requestsInChat) {
-                val status = currentStatusMap[req.id] ?: req.status
-                if (status == SongRequestStatus.PENDING && currentPending.none { it.id == req.id }) {
-                    currentPending.add(req)
-                }
-            }
-            _pendingRequests.value = currentPending
-        }
+    /** Why the room closed without the user asking for it. Shown once, then cleared. */
+    private val _notice = MutableStateFlow<String?>(null)
+    val notice: StateFlow<String?> = _notice.asStateFlow()
+    fun noticeShown() {
+        _notice.value = null
     }
 
-    /**
-     * Enters a room and starts the live real-time sync cycle.
-     */
-    fun enterRoom(
-        room: Room,
-        user: UserAccount?,
-        playerManager: AudioPlayerManager
-    ) {
-        syncJob?.cancel()
+    /** How far this guest is from the host, in milliseconds. For testing. */
+    var lastDriftMs: Long = 0
+        private set
+
+    private var player: AudioPlayerManager? = null
+    private var user: UserAccount? = null
+    private var socket: WebSocket? = null
+    private var reconnectJob: Job? = null
+    private var loopJob: Job? = null
+    private var pingJob: Job? = null
+    private var failures = 0
+    private val clock = RoomClock()
+    private val drift = DriftCorrector()
+
+    /** Messages the server has not confirmed yet, so none is lost when the connection drops. */
+    private val outbox = LinkedHashMap<String, String>()
+
+    private class HostState(
+        val song: SongItem, val next: SongItem?, val playing: Boolean, val positionMs: Long, val at: Long
+    )
+
+    private var hostState: HostState? = null
+
+    private fun now() = SystemClock.elapsedRealtime()
+
+    /** Joins (or creates the host's side of) a room. Calling it again for the same room changes nothing. */
+    fun enterRoom(room: Room, user: UserAccount?, playerManager: AudioPlayerManager) {
+        if (_activeRoom.value?.id == room.id && loopJob?.isActive == true) return
+        if (_activeRoom.value != null) leaveRoom()
+        this.user = user
+        player = playerManager
         _activeRoom.value = room
-        currentPlayerManager = playerManager
-        currentUser = user
+        _isHost.value = room.hostId.isNotBlank() && room.hostId == user?.userId
+        failures = 0
+        connect(room.id)
+        loopJob = scope.launch { if (_isHost.value) hostLoop(playerManager) else guestLoop(playerManager) }
+    }
 
-        val userId = user?.supabaseId?.ifBlank { user.email }?.ifBlank { "local_user" } ?: "local_user"
-        val isUserHost = room.hostId == userId || room.hostName == "You" || room.hostName == user?.displayName
+    // ------------------------------------------------------------------ connection
 
-        _isHost.value = isUserHost
-        _participants.value = listOf(
-            RoomParticipant(
-                id = "${room.id}_$userId",
-                roomId = room.id,
-                userId = userId,
-                name = user?.displayName?.ifBlank { "You" } ?: "You",
-                avatarUrl = user?.photoUrl ?: "",
-                isHost = isUserHost,
-                isOnline = true
-            )
-        )
+    private fun connect(roomId: String) {
+        val listener = object : WebSocketListener() {
+            private fun onMain(work: () -> Unit) {
+                scope.launch { if (socket === mine) work() }
+            }
 
-        // Initial background join registration
-        scope.launch(Dispatchers.IO) {
-            repository.joinRoom(room.id, user, isHost = isUserHost)
-            val initialParticipants = repository.getParticipants(room.id)
-            val initialMessages = repository.getMessages(room.id)
-            scope.launch(Dispatchers.Main) {
-                if (initialParticipants.isNotEmpty()) _participants.value = initialParticipants
-                if (initialMessages.isNotEmpty()) {
-                    _messages.value = initialMessages
-                    processIncomingMessages(initialMessages)
-                }
+            lateinit var mine: WebSocket
+
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                val arrived = now()
+                val json = runCatching { JSONObject(text) }.getOrNull() ?: return
+                onMain { receive(json, arrived) }
+            }
+
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                webSocket.close(1000, null)
+                onMain { lost(roomId, code) }
+            }
+
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                Log.w(TAG, "Room connection lost: ${t.message}")
+                onMain { lost(roomId, 0) }
             }
         }
+        // The callbacks hop to the main thread, so "mine" is set before any of them runs
+        val opened = AurioApi.client.newWebSocket(AurioApi.request("/rooms/$roomId/live").build(), listener)
+        listener.mine = opened
+        socket = opened
+    }
 
-        // Start continuous real-time sync loop (every 1.5 seconds)
-        syncJob = scope.launch(Dispatchers.IO) {
-            var tickCount = 0
+    private fun lost(roomId: String, code: Int) {
+        _isConnected.value = false
+        socket = null
+        pingJob?.cancel()
+        when (code) {
+            4004 -> return close("The host ended this room")
+            4001 -> return close("Please sign in again to use Listen Together")
+            4009 -> return close("You joined this room on another phone")
+        }
+        reconnectJob?.cancel()
+        reconnectJob = scope.launch {
+            delay(1000L shl failures.coerceAtMost(3)) // 1, 2, 4, then every 8 seconds
+            failures++
+            if (_activeRoom.value?.id == roomId) connect(roomId)
+        }
+    }
+
+    private fun send(json: JSONObject): Boolean = _isConnected.value && socket?.send(json.toString()) == true
+
+    private fun receive(json: JSONObject, arrived: Long) {
+        when (json.optString("type")) {
+            "hello" -> {
+                failures = 0
+                _isConnected.value = true
+                _isHost.value = json.optBoolean("is_host")
+                json.optJSONObject("room")?.let { _activeRoom.value = Room.fromJson(it) }
+                clock.reset()
+                showPeople(json.optJSONArray("people"))
+                val past = json.optJSONArray("messages").objects()
+                past.forEach { outbox.remove(it.optString("client_id")) }
+                _messages.value = past.map(RoomMessage::fromJson)
+                outbox.forEach { (id, text) ->
+                    showUnsent(id, text)
+                    sendChat(id, text)
+                }
+                readRequests()
+                if (!_isHost.value) json.optJSONObject("state")?.let(::readState)
+                announced = null // tell everyone the present state again
+                startPings()
+            }
+            "pong" -> clock.add(json.optLong("t"), arrived, json.optLong("now"))
+            "people" -> showPeople(json.optJSONArray("people"))
+            "state" -> if (!_isHost.value) readState(json)
+            "chat" -> json.optJSONObject("message")?.let { row ->
+                val clientId = row.optString("client_id")
+                outbox.remove(clientId)
+                val message = RoomMessage.fromJson(row)
+                _messages.value = _messages.value.filter { it.id != message.id && it.id != clientId } + message
+                readRequests()
+            }
+            "ended" -> close("The host ended this room")
+        }
+    }
+
+    private fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else List(length()) { getJSONObject(it) }
+
+    private fun showPeople(rows: JSONArray?) {
+        _participants.value = rows.objects().map(RoomParticipant::fromJson)
+        _activeRoom.value = _activeRoom.value?.copy(listenerCount = _participants.value.size)
+    }
+
+    private fun startPings() {
+        pingJob?.cancel()
+        pingJob = scope.launch {
+            var n = 0
             while (isActive) {
-                try {
-                    val roomId = _activeRoom.value?.id ?: break
-                    val currentRoomData = repository.getRoomById(roomId)
-
-                    if (currentRoomData == null && !_isHost.value) {
-                        // Room was ended/deleted by the host!
-                        Log.d(TAG, "Room $roomId was ended by host, auto-terminating listener session.")
-                        scope.launch(Dispatchers.Main) {
-                            leaveRoom()
-                        }
-                        break
-                    }
-
-                    if (currentRoomData != null) {
-                        _activeRoom.value = currentRoomData
-
-                        if (_isHost.value) {
-                            // HOST BROADCAST: Push ExoPlayer status to Supabase
-                            val currentSong = playerManager.currentSong.value
-                            val isPlaying = playerManager.isPlaying.value
-                            val positionMs = playerManager.playbackPositionMs.value
-
-                            if (currentSong != null) {
-                                repository.updateRoomPlayback(
-                                    roomId = roomId,
-                                    songId = currentSong.id,
-                                    songTitle = currentSong.title,
-                                    songArtist = currentSong.artist,
-                                    songThumbnail = currentSong.thumbnailUrl,
-                                    isPlaying = isPlaying,
-                                    positionMs = positionMs
-                                )
-                            }
-                        } else {
-                            // LISTENER SYNC: Match Host's playback state
-                            if (currentRoomData.currentSongId.isNotBlank()) {
-                                scope.launch(Dispatchers.Main) {
-                                    syncListenerPlayback(currentRoomData, playerManager)
-                                }
-                            }
-                        }
-                    }
-
-                    // Refresh participants & messages every 2 ticks (~3 sec) or on new activity
-                    tickCount++
-                    if (tickCount % 2 == 0) {
-                        val freshParticipants = repository.getParticipants(roomId)
-                        val freshMessages = repository.getMessages(roomId)
-                        scope.launch(Dispatchers.Main) {
-                            if (freshParticipants.isNotEmpty()) _participants.value = freshParticipants
-                            if (freshMessages.isNotEmpty()) {
-                                _messages.value = freshMessages
-                                processIncomingMessages(freshMessages)
-                            }
-                        }
-
-                        // For Host: poll pending song requests
-                        if (_isHost.value) {
-                            val freshReqs = repository.getPendingRequests(roomId)
-                            scope.launch(Dispatchers.Main) {
-                                if (freshReqs.isNotEmpty()) {
-                                    val current = _pendingRequests.value.toMutableList()
-                                    for (req in freshReqs) {
-                                        val status = _requestStatuses.value[req.id] ?: req.status
-                                        if (status == SongRequestStatus.PENDING && current.none { it.id == req.id }) {
-                                            current.add(req)
-                                        }
-                                    }
-                                    _pendingRequests.value = current
-                                }
-                            }
-                        }
-                    }
-
-                } catch (e: Exception) {
-                    Log.e(TAG, "Error in room sync loop", e)
-                }
-
-                delay(1500)
+                send(JSONObject().put("type", "ping").put("t", now()))
+                delay(if (n++ < 8) 250L else 5000L)
             }
         }
     }
 
-    /**
-     * Synchronizes playback state for a listener following the room host.
-     */
-    private fun syncListenerPlayback(room: Room, playerManager: AudioPlayerManager) {
-        val currentSong = playerManager.currentSong.value
+    // ------------------------------------------------------------------ host
 
-        // 1. Song track synchronization
-        if (currentSong?.id != room.currentSongId) {
-            Log.d(TAG, "Listener syncing new track from room: ${room.currentSongTitle}")
-            val targetSong = SongItem(
-                id = room.currentSongId,
-                title = room.currentSongTitle,
-                artist = room.currentSongArtist,
-                thumbnailUrl = room.currentSongThumbnail
+    private class Announced(val songId: String, val nextId: String?, val playing: Boolean, val positionMs: Long, val at: Long)
+
+    private var announced: Announced? = null
+
+    /** Tells the room about every play, pause, jump and song change at once, and repeats it every 4 seconds. */
+    private suspend fun hostLoop(manager: AudioPlayerManager) {
+        while (true) {
+            val song = manager.currentSong.value
+            if (song != null && _isConnected.value && clock.isReady) {
+                val exo = manager.exoPlayer
+                // During a song change the player still reports the old song for a moment
+                val loaded = exo.currentMediaItem?.mediaId == song.id && exo.playbackState != Player.STATE_IDLE
+                val playing = loaded && exo.isPlaying
+                val position = if (loaded) exo.currentPosition.coerceAtLeast(0) else manager.playbackPositionMs.value
+                val time = now()
+                val next = manager.upcomingSong()
+                val last = announced
+                val expected = last?.let { it.positionMs + if (it.playing) time - it.at else 0 } ?: 0
+                if (last == null || last.songId != song.id || last.playing != playing || last.nextId != next?.id ||
+                    abs(position - expected) > 60 || time - last.at > 4000
+                ) {
+                    val sent = send(JSONObject().apply {
+                        put("type", "state")
+                        put("current_song_id", song.id)
+                        put("current_song_title", song.title)
+                        put("current_song_artist", song.artist)
+                        put("current_song_thumbnail", song.thumbnailUrl)
+                        put("current_song_media", song.encryptedMediaUrl.orEmpty())
+                        put("is_playing", playing)
+                        put("playback_position_ms", position)
+                        put("at", clock.toServer(time))
+                        if (next != null) put("next_song", JSONObject().apply {
+                            put("id", next.id)
+                            put("title", next.title)
+                            put("artist", next.artist)
+                            put("thumbnail", next.thumbnailUrl)
+                            put("media", next.encryptedMediaUrl.orEmpty())
+                        })
+                    })
+                    if (sent) announced = Announced(song.id, next?.id, playing, position, time)
+                }
+            }
+            delay(100)
+        }
+    }
+
+    // ------------------------------------------------------------------ guest
+
+    private fun readState(json: JSONObject) {
+        val id = json.optString("current_song_id")
+        if (id.isBlank()) return
+        val next = json.optJSONObject("next_song")?.let {
+            SongItem(
+                id = it.optString("id"), title = it.optString("title"), artist = it.optString("artist"),
+                thumbnailUrl = it.optString("thumbnail"), encryptedMediaUrl = it.optString("media").ifBlank { null }
             )
-            playerManager.playSong(targetSong)
         }
-
-        // 2. Play / Pause state synchronization
-        if (room.isPlaying && !playerManager.isPlaying.value) {
-            playerManager.exoPlayer.play()
-        } else if (!room.isPlaying && playerManager.isPlaying.value) {
-            playerManager.exoPlayer.pause()
+        // Finding the next song's address early lets every phone start it together
+        if (next != null && next.id != hostState?.next?.id) scope.launch(Dispatchers.IO) {
+            runCatching { MusicRepository.getInstance().resolveStreamUrl(next) }
         }
-
-        // 3. Time drift synchronization (auto-align if drift exceeds 2.5s)
-        val elapsedSinceSync = if (room.isPlaying && room.lastSyncTimestamp > 0) {
-            (System.currentTimeMillis() - room.lastSyncTimestamp).coerceAtLeast(0L)
-        } else {
-            0L
-        }
-        val expectedPosition = (room.playbackPositionMs + elapsedSinceSync).coerceAtLeast(0L)
-        val currentPosition = playerManager.exoPlayer.currentPosition
-
-        if (room.isPlaying && abs(currentPosition - expectedPosition) > 2500L) {
-            Log.d(TAG, "Drift detected (${abs(currentPosition - expectedPosition)}ms), syncing position to ${expectedPosition}ms")
-            playerManager.exoPlayer.seekTo(expectedPosition)
-        }
-    }
-
-    /**
-     * Sends a chat message in the active room.
-     */
-    fun sendMessage(text: String) {
-        val room = _activeRoom.value ?: return
-        val user = currentUser
-
-        scope.launch(Dispatchers.IO) {
-            val result = repository.sendMessage(room.id, user, text)
-            result.onSuccess { newMsg ->
-                scope.launch(Dispatchers.Main) {
-                    _messages.value = _messages.value + newMsg
-                }
-            }
-        }
-    }
-
-    /**
-     * Submits a song request from a listener in the active room.
-     */
-    fun submitSongRequest(
-        song: SongItem,
-        type: SongRequestType,
-        onComplete: ((Boolean) -> Unit)? = null
-    ) {
-        val room = _activeRoom.value ?: return
-        val user = currentUser
-        val requesterId = user?.supabaseId?.ifBlank { user.email }?.ifBlank { "listener_${System.currentTimeMillis()}" } ?: "listener_${System.currentTimeMillis()}"
-        val requesterName = user?.displayName?.ifBlank { "Listener" } ?: "Listener"
-
-        val request = SongRequest(
-            id = "req_${System.currentTimeMillis()}_${(1000..9999).random()}",
-            roomId = room.id,
-            song = song,
-            requesterId = requesterId,
-            requesterName = requesterName,
-            requestType = type,
-            status = SongRequestStatus.PENDING
+        hostState = HostState(
+            song = SongItem(
+                id = id,
+                title = json.optString("current_song_title"),
+                artist = json.optString("current_song_artist"),
+                thumbnailUrl = json.optString("current_song_thumbnail"),
+                encryptedMediaUrl = json.optString("current_song_media").ifBlank { null }
+            ),
+            next = next,
+            playing = json.optBoolean("is_playing"),
+            positionMs = json.optLong("playback_position_ms"),
+            at = json.optLong("at")
         )
-
-        scope.launch(Dispatchers.IO) {
-            val result = repository.submitSongRequest(request)
-            if (result.isSuccess) {
-                // If local user is host (e.g. testing with 1 device), add to pendingRequests immediately
-                if (_isHost.value) {
-                    scope.launch(Dispatchers.Main) {
-                        _pendingRequests.value = _pendingRequests.value + request
-                    }
-                }
-                // Send the request embedded in a chat message so it appears as a rich card
-                repository.sendMessage(
-                    roomId = room.id,
-                    sender = user,
-                    text = request.toMessageText()
-                ).onSuccess { newMsg ->
-                    scope.launch(Dispatchers.Main) {
-                        _messages.value = _messages.value + newMsg
-                        processIncomingMessages(_messages.value)
-                    }
-                }
-                scope.launch(Dispatchers.Main) { onComplete?.invoke(true) }
-            } else {
-                scope.launch(Dispatchers.Main) { onComplete?.invoke(false) }
-            }
-        }
     }
 
-    /**
-     * Responds to a pending song request (Host accept or decline).
-     */
-    fun respondToSongRequest(request: SongRequest, accept: Boolean) {
-        val room = _activeRoom.value ?: return
-        val newStatus = if (accept) SongRequestStatus.ACCEPTED else SongRequestStatus.DECLINED
-
-        // Remove from local pending requests list and track the status
-        _pendingRequests.value = _pendingRequests.value.filter { it.id != request.id }
-        _requestStatuses.value = _requestStatuses.value + (request.id to newStatus)
-
-        scope.launch(Dispatchers.IO) {
-            repository.updateRequestStatus(request.id, room.id, newStatus)
-
-            if (accept) {
-                scope.launch(Dispatchers.Main) {
-                    val player = currentPlayerManager
-                    if (player != null) {
-                        if (request.requestType == SongRequestType.PLAY_NEXT) {
-                            player.playNextInQueue(request.song)
-                        } else {
-                            player.addToQueue(request.song)
-                        }
-                    }
-                }
-                repository.sendMessage(
-                    roomId = room.id,
-                    sender = currentUser,
-                    text = "✅ Host accepted '${request.song.title}' requested by ${request.requesterName}! [STATUS_UPDATE:${newStatus.name}:${request.id}]"
-                ).onSuccess { newMsg ->
-                    scope.launch(Dispatchers.Main) {
-                        _messages.value = _messages.value + newMsg
-                        processIncomingMessages(_messages.value)
-                    }
-                }
-            } else {
-                repository.sendMessage(
-                    roomId = room.id,
-                    sender = currentUser,
-                    text = "❌ Host declined '${request.song.title}' requested by ${request.requesterName}. [STATUS_UPDATE:${newStatus.name}:${request.id}]"
-                ).onSuccess { newMsg ->
-                    scope.launch(Dispatchers.Main) {
-                        _messages.value = _messages.value + newMsg
-                        processIncomingMessages(_messages.value)
-                    }
-                }
-            }
-        }
-    }
-
-    /**
-     * Leaves the active room session and cleans up background sync.
-     * If user is the Host, the room is permanently closed and deleted.
-     */
-    fun leaveRoom() {
-        syncJob?.cancel()
-        syncJob = null
-
-        val room = _activeRoom.value
-        val user = currentUser
-        val userId = user?.supabaseId?.ifBlank { user.email }?.ifBlank { "local_user" } ?: "local_user"
-        val wasHost = _isHost.value
-
-        if (room != null) {
-            scope.launch(Dispatchers.IO) {
-                if (wasHost) {
-                    repository.deleteRoom(room.id)
+    private suspend fun guestLoop(manager: AudioPlayerManager) {
+        val exo = manager.exoPlayer
+        manager.setFollowingHost(true)
+        var loadedId: String? = null
+        while (true) {
+            val state = hostState
+            if (state != null && clock.isReady && _isConnected.value) {
+                val time = now()
+                val since = if (state.playing) (clock.toServer(time) - state.at).coerceAtLeast(0) else 0
+                val expected = state.positionMs + since
+                if (loadedId != state.song.id) {
+                    loadedId = state.song.id
+                    drift.songChanged()
+                    manager.playForRoom(state.song, expected, state.playing && !manager.guestPaused)
                 } else {
-                    repository.leaveRoom(room.id, userId)
+                    val shouldPlay = state.playing && !manager.guestPaused
+                    if (exo.playWhenReady != shouldPlay) manager.playPauseForRoom(shouldPlay)
+                    when {
+                        // The host went back in a song that has already finished here
+                        exo.playbackState == Player.STATE_ENDED && expected < exo.duration - 1500 -> exo.seekTo(expected)
+                        exo.playbackState != Player.STATE_READY -> {}
+                        shouldPlay && exo.isPlaying -> {
+                            lastDriftMs = exo.currentPosition - expected
+                            when (val step = drift.step(time, exo.currentPosition, expected)) {
+                                is SyncStep.Seek -> exo.seekTo(step.positionMs)
+                                is SyncStep.Speed -> exo.setPlaybackSpeed(step.speed)
+                                SyncStep.Fine -> {}
+                            }
+                        }
+                        // Paused: wait on the host's exact spot, ready to start
+                        !state.playing && abs(exo.currentPosition - state.positionMs) > 40 -> exo.seekTo(state.positionMs)
+                    }
                 }
             }
+            delay(if (loadedId == null) 50 else 100)
         }
+    }
 
+    // ------------------------------------------------------------------ chat and requests
+
+    fun sendMessage(text: String) {
+        if (_activeRoom.value == null || text.isBlank()) return
+        val id = UUID.randomUUID().toString()
+        outbox[id] = text
+        showUnsent(id, text)
+        sendChat(id, text)
+        readRequests()
+    }
+
+    private fun sendChat(id: String, text: String) {
+        send(JSONObject().put("type", "chat").put("text", text).put("client_id", id))
+    }
+
+    private fun showUnsent(id: String, text: String) {
+        _messages.value = _messages.value + RoomMessage(
+            id = id, senderId = user?.userId.orEmpty(), senderName = user?.displayName.orEmpty().ifBlank { "You" },
+            avatarUrl = user?.photoUrl.orEmpty(), text = text, timestamp = "Just now"
+        )
+    }
+
+    /** Song requests travel as chat messages, so everyone sees them and a reconnect brings them back. */
+    private fun readRequests() {
+        val hostId = _activeRoom.value?.hostId
+        val statuses = _messages.value.filter { it.senderId == hostId } // only the host may answer requests
+            .mapNotNull { SongRequest.parseStatusUpdate(it.text) }.toMap()
+        _requestStatuses.value = statuses
+        _pendingRequests.value = if (!_isHost.value) emptyList() else
+            _messages.value.mapNotNull { SongRequest.fromMessageText(it.text) }
+                .filter { it.id !in statuses && it.id !in dismissed }.distinctBy { it.id }
+        if (_pendingRequests.value.isNotEmpty() && player?.allowsSongRequests == false) {
+            val declined = _pendingRequests.value
+            _pendingRequests.value = emptyList()
+            scope.launch { declined.forEach { respondToSongRequest(it, accept = false) } }
+        }
+    }
+
+    private val dismissed = HashSet<String>()
+
+    fun submitSongRequest(song: SongItem, type: SongRequestType, onComplete: ((Boolean) -> Unit)? = null) {
+        val room = _activeRoom.value ?: return
+        val request = SongRequest(
+            id = UUID.randomUUID().toString(), roomId = room.id, song = song,
+            requesterId = user?.userId.orEmpty(), requesterName = user?.displayName.orEmpty().ifBlank { "Listener" },
+            requestType = type
+        )
+        sendMessage(request.toMessageText())
+        onComplete?.invoke(true)
+    }
+
+    fun respondToSongRequest(request: SongRequest, accept: Boolean) {
+        if (!_isHost.value) return
+        dismissed.add(request.id)
+        val status = if (accept) SongRequestStatus.ACCEPTED else SongRequestStatus.DECLINED
+        if (accept) {
+            if (request.requestType == SongRequestType.PLAY_NEXT) player?.playNextInQueue(request.song)
+            else player?.addToQueue(request.song)
+        }
+        val answer = if (accept) "✅ Host accepted" else "❌ Host declined"
+        sendMessage("$answer '${request.song.title}' requested by ${request.requesterName} [STATUS_UPDATE:${status.name}:${request.id}]")
+    }
+
+    // ------------------------------------------------------------------ leaving
+
+    /** Leaves the room. When the host leaves, the room ends for everyone. */
+    fun leaveRoom() {
+        val room = _activeRoom.value ?: return
+        if (_isHost.value) scope.launch { repository.deleteRoom(room.id) }
+        close(null)
+    }
+
+    private fun close(why: String?) {
+        loopJob?.cancel()
+        reconnectJob?.cancel()
+        pingJob?.cancel()
+        val old = socket
+        socket = null
+        old?.close(1000, null)
+        if (!_isHost.value) {
+            player?.setFollowingHost(false)
+            if (why != null) player?.pause() // the host's music stops with the room
+        }
+        hostState = null
+        announced = null
+        outbox.clear()
+        dismissed.clear()
+        clock.reset()
+        _isConnected.value = false
         _activeRoom.value = null
         _participants.value = emptyList()
         _messages.value = emptyList()
         _pendingRequests.value = emptyList()
         _requestStatuses.value = emptyMap()
         _isHost.value = false
-        currentPlayerManager = null
-        currentUser = null
+        _notice.value = why
+        player = null
+        user = null
     }
 
     companion object {
-        @Volatile
-        private var instance: RoomSessionManager? = null
-
-        fun getInstance(): RoomSessionManager {
-            return instance ?: synchronized(this) {
-                instance ?: RoomSessionManager().also { instance = it }
-            }
-        }
+        private const val TAG = "RoomSessionManager"
+        private val shared by lazy { RoomSessionManager() }
+        fun getInstance(): RoomSessionManager = shared
     }
 }

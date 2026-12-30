@@ -40,7 +40,7 @@ class LyricsRepository private constructor() {
         .build()
 
     // In-memory cache keyed by "title::artist"
-    private val memoryCache = mutableMapOf<String, SongLyrics>()
+    private val memoryCache = java.util.concurrent.ConcurrentHashMap<String, SongLyrics>()
 
     suspend fun getLyrics(
         title: String,
@@ -49,7 +49,7 @@ class LyricsRepository private constructor() {
     ): SongLyrics? = withContext(Dispatchers.IO) {
         val cleanTitle = sanitizeTitle(title)
         val cleanArtist = sanitizeArtist(artist)
-        val cacheKey = "${cleanTitle.lowercase()}::${cleanArtist.lowercase()}"
+        val cacheKey = "${cleanTitle.lowercase()}::${cleanArtist.lowercase()}::$durationSeconds"
 
         // Check memory cache
         memoryCache[cacheKey]?.let {
@@ -61,7 +61,7 @@ class LyricsRepository private constructor() {
 
         // 2. If direct fetch missed, search LRCLIB
         if (lyrics == null || !lyrics.hasLyrics) {
-            lyrics = searchLrclib(cleanTitle, cleanArtist)
+            lyrics = searchLrclib(cleanTitle, cleanArtist, durationSeconds)
         }
 
         // 3. Cache result if found
@@ -100,7 +100,18 @@ class LyricsRepository private constructor() {
         }
     }
 
-    private fun searchLrclib(title: String, artist: String): SongLyrics? {
+    /** org.json turns a JSON null into the word "null", which then showed up as lyrics. */
+    private fun JSONObject.text(key: String): String? =
+        if (isNull(key)) null else optString(key).trim().ifBlank { null }
+
+    private fun sameWords(a: String, b: String): Boolean {
+        fun plain(s: String) = s.lowercase().replace(Regex("[^\\p{L}\\p{M}\\p{N}]"), "")
+        val x = plain(a)
+        val y = plain(b)
+        return x.isNotEmpty() && y.isNotEmpty() && (x in y || y in x)
+    }
+
+    private fun searchLrclib(title: String, artist: String, durationSeconds: Long): SongLyrics? {
         return try {
             val query = URLEncoder.encode("$title $artist", "UTF-8")
             val url = "https://lrclib.net/api/search?q=$query"
@@ -120,16 +131,21 @@ class LyricsRepository private constructor() {
             val array = JSONArray(body)
             if (array.length() == 0) return null
 
-            // Pick the best match with lyrics
-            for (i in 0 until array.length()) {
-                val obj = array.getJSONObject(i)
-                val plain = obj.optString("plainLyrics", "")
-                val synced = obj.optString("syncedLyrics", "")
-                val instrumental = obj.optBoolean("instrumental", false)
-                if (plain.isNotBlank() || synced.isNotBlank() || instrumental) {
-                    return parseLyricsJson(obj, title, artist)
+            // Same artist, same length and lines with times come first. A song that is clearly another one never counts.
+            val best = List(array.length()) { array.getJSONObject(it) }
+                .filter { it.text("plainLyrics") != null || it.text("syncedLyrics") != null || it.optBoolean("instrumental") }
+                .map { row ->
+                    var points = 0
+                    if (sameWords(row.text("trackName") ?: row.text("name").orEmpty(), title)) points += 4
+                    if (sameWords(row.text("artistName").orEmpty(), artist)) points += 3
+                    val gap = kotlin.math.abs(row.optDouble("duration", 0.0) - durationSeconds)
+                    if (durationSeconds > 0) points += if (gap <= 3) 4 else if (gap <= 10) 1 else -3
+                    if (row.text("syncedLyrics") != null) points += 1
+                    points to row
                 }
-            }
+                .filter { it.first >= 4 }
+                .maxByOrNull { it.first }
+            if (best != null) return parseLyricsJson(best.second, title, artist)
             null
         } catch (e: Exception) {
             Log.w(TAG, "Search LRCLIB failed for '$title': ${e.message}")
@@ -138,11 +154,11 @@ class LyricsRepository private constructor() {
     }
 
     private fun parseLyricsJson(obj: JSONObject, fallbackTitle: String, fallbackArtist: String): SongLyrics {
-        val title = obj.optString("name", fallbackTitle)
-        val artist = obj.optString("artistName", fallbackArtist)
+        val title = obj.text("name") ?: fallbackTitle
+        val artist = obj.text("artistName") ?: fallbackArtist
         val instrumental = obj.optBoolean("instrumental", false)
-        val plain = obj.optString("plainLyrics", "").trim().takeIf { it.isNotBlank() }
-        val syncedRaw = obj.optString("syncedLyrics", "").trim()
+        val plain = obj.text("plainLyrics")
+        val syncedRaw = obj.text("syncedLyrics").orEmpty()
 
         val syncedLines = if (syncedRaw.isNotBlank()) {
             parseSyncedLyrics(syncedRaw)

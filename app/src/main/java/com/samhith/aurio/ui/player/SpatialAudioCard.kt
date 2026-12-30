@@ -119,7 +119,7 @@ fun SpatialAudioCard(
                         )
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
-                    CardText(text = "Adjust", color = ClayPrimary, size = 11.5, weight = FontWeight.SemiBold)
+                    CardText(text = "Adjust", color = Color.White, size = 11.5, weight = FontWeight.SemiBold)
                 }
             }
         }

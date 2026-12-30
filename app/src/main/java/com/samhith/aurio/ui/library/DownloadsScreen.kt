@@ -212,7 +212,7 @@ fun DownloadsScreen(
             LazyColumn(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(bottom = 150.dp),
+                    .padding(bottom = 196.dp),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp)
             ) {
                 if (allItems.isEmpty()) {
@@ -319,7 +319,6 @@ fun DownloadsScreen(
                 onPlayNext = { playerManager.playNextInQueue(song) },
                 onAddToPlaylist = { songForPlaylistSheet = song },
                 onToggleLike = {
-                    libraryRepository.toggleLikeSong(song)
                     playerManager.toggleLikeSong(song)
                 },
                 onShare = {

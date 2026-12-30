@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Lyrics
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
@@ -470,6 +471,20 @@ fun FullPlayerScreen(
                     )
                 }
 
+                // Everything else for this song: play next, add to a playlist, share
+                IconButton(
+                    onClick = { showSongOptionsDialog = true },
+                    enabled = currentSong != null,
+                    modifier = Modifier.size(44.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.MoreVert,
+                        contentDescription = "More options",
+                        tint = ClaySecondaryLabel,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+
                 // Heart / Like Button
                 IconButton(
                     onClick = { currentSong?.let { playerManager.toggleLikeSong(it) } },
@@ -669,12 +684,12 @@ fun FullPlayerScreen(
                     Icon(
                         imageVector = Icons.Default.Lyrics,
                         contentDescription = null,
-                        tint = ClayPrimary,
+                        tint = Color.White,
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
                         text = "Lyrics",
-                        color = ClayLabel,
+                        color = Color.White,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         fontFamily = FontFamily.SansSerif,
@@ -683,7 +698,7 @@ fun FullPlayerScreen(
                     Icon(
                         imageVector = Icons.Default.KeyboardArrowUp,
                         contentDescription = "Show Lyrics",
-                        tint = ClaySecondaryLabel,
+                        tint = Color.White,
                         modifier = Modifier.size(16.dp)
                     )
                 }

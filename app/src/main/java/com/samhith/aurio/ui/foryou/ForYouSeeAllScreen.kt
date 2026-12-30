@@ -1,7 +1,6 @@
 package com.samhith.aurio.ui.foryou
 
 import android.content.Intent
-import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -76,6 +75,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import com.samhith.aurio.ui.components.rememberAssetImage
 import com.samhith.aurio.data.music.MusicRepository
 import com.samhith.aurio.data.music.SongItem
 import com.samhith.aurio.data.player.AudioPlayerManager
@@ -143,15 +143,7 @@ fun ForYouSeeAllScreen(
     val likedSongsMap = remember { mutableStateMapOf<String, Boolean>() }
 
     // Load Top Artwork
-    val forYouHeaderBitmap: ImageBitmap? = remember {
-        try {
-            context.assets.open("For_you.png").use { inputStream ->
-                BitmapFactory.decodeStream(inputStream)?.asImageBitmap()
-            }
-        } catch (_: Exception) {
-            null
-        }
-    }
+    val forYouHeaderBitmap: ImageBitmap? = rememberAssetImage("For_you.webp")
 
     // Initial Load based on taste (cached from home)
     LaunchedEffect(Unit) {
@@ -197,7 +189,7 @@ fun ForYouSeeAllScreen(
     ) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 160.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 196.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier
@@ -235,7 +227,7 @@ fun ForYouSeeAllScreen(
             if (searchQuery.isBlank() && (selectedCategory == ForYouCategory.ALL || selectedCategory == ForYouCategory.PLAYLISTS)) {
                 item {
                     ForYouLikedSongsGridCard(
-                        tracksCount = likedSongIds.size.coerceAtLeast(forYouTracks.size),
+                        tracksCount = likedSongIds.size,
                         isPlaying = isPlaying,
                         onClick = onLikedSongsClick
                     )

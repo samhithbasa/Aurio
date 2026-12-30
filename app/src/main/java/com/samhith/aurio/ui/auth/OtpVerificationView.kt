@@ -90,24 +90,21 @@ import com.samhith.aurio.ui.theme.ClayMintDark
 
 /**
  * OTP Verification view featuring:
- * 1. 4 individual digit boxes.
+ * 1. 6 individual digit boxes.
  * 2. Rotating lighting sweep border animation when user enters a number.
- * 3. 4-box morph into 1 single box animation with animated green checkmark upon verification.
+ * 3. 6-box morph into 1 single box animation with animated green checkmark upon verification.
  */
 @Composable
 fun OtpVerificationView(
     email: String,
-    otpCode: String? = null,
-    isEmailDelivered: Boolean = false,
-    deliveryNote: String = "",
     onBackClick: () -> Unit,
     onVerifyOtp: (String, (Boolean, String?) -> Unit) -> Unit,
     onResendOtp: () -> Unit = {},
     onVerificationSuccess: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val otpValues = remember { mutableStateListOf("", "", "", "") }
-    val focusRequesters = remember { List(4) { FocusRequester() } }
+    val otpValues = remember { mutableStateListOf("", "", "", "", "", "") }
+    val focusRequesters = remember { List(6) { FocusRequester() } }
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     val scope = rememberCoroutineScope()
@@ -125,22 +122,22 @@ fun OtpVerificationView(
 
     // Combined box animation values
     val boxWidth by animateDpAsState(
-        targetValue = if (isVerified) 76.dp else 56.dp,
+        targetValue = if (isVerified) 76.dp else 42.dp,
         animationSpec = spring(dampingRatio = 0.65f, stiffness = 300f),
         label = "box_width"
     )
     val boxHeight by animateDpAsState(
-        targetValue = if (isVerified) 76.dp else 60.dp,
+        targetValue = if (isVerified) 76.dp else 52.dp,
         animationSpec = spring(dampingRatio = 0.65f, stiffness = 300f),
         label = "box_height"
     )
     val boxCornerRadius by animateDpAsState(
-        targetValue = if (isVerified) 38.dp else 16.dp,
+        targetValue = if (isVerified) 38.dp else 13.dp,
         animationSpec = spring(dampingRatio = 0.7f, stiffness = 300f),
         label = "box_corner"
     )
     val boxSpacing by animateDpAsState(
-        targetValue = if (isVerified) 0.dp else 12.dp,
+        targetValue = if (isVerified) 0.dp else 7.dp,
         animationSpec = spring(dampingRatio = 0.65f, stiffness = 300f),
         label = "box_spacing"
     )
@@ -244,7 +241,7 @@ fun OtpVerificationView(
         Spacer(modifier = Modifier.height(8.dp))
 
         Text(
-            text = "Enter the 4-digit code sent to\n${if (email.isNotBlank()) email else "your registered email"}",
+            text = "Enter the 6-digit code sent to\n${if (email.isNotBlank()) email else "your registered email"}",
             fontSize = 13.sp,
             fontFamily = AurioFontFamily,
             color = ClaySecondaryLabel,
@@ -255,67 +252,13 @@ fun OtpVerificationView(
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        if (isEmailDelivered) {
-            Text(
-                text = "✓ Live email sent to $email. Please check your inbox and spam folder.",
-                fontSize = 11.5.sp,
-                fontFamily = AurioFontFamily,
-                color = ClayMintDark,
-                modifier = Modifier.fillMaxWidth()
-            )
-        } else if (!otpCode.isNullOrBlank()) {
-            // Notice card when testing with non-owner email on free Resend tier
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(ClayPrimary.copy(alpha = 0.20f))
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (deliveryNote.isNotBlank()) deliveryNote else "Resend free tier only sends emails to abhisamhith07@gmail.com.",
-                            fontSize = 10.sp,
-                            fontFamily = AurioFontFamily,
-                            color = ClayPrimary,
-                            lineHeight = 13.sp
-                        )
-                        Text(
-                            text = "Test Code: $otpCode",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = AurioFontFamily,
-                            color = ClayLabel
-                        )
-                    }
-                    Text(
-                        text = "Auto-Fill",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = AurioFontFamily,
-                        color = ClayPrimary,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(ClayPrimary.copy(alpha = 0.27f))
-                            .clickable {
-                                for (i in 0 until 4) {
-                                    if (i < otpCode.length) {
-                                        otpValues[i] = otpCode[i].toString()
-                                    }
-                                }
-                                triggerRotateGlow()
-                                keyboardController?.hide()
-                            }
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
-                }
-            }
-        }
+        Text(
+            text = "It can take a minute. Please also look in your spam folder.",
+            fontSize = 11.5.sp,
+            fontFamily = AurioFontFamily,
+            color = ClaySecondaryLabel,
+            modifier = Modifier.fillMaxWidth()
+        )
 
         Spacer(modifier = Modifier.height(14.dp))
 
@@ -327,12 +270,12 @@ fun OtpVerificationView(
             contentAlignment = Alignment.Center
         ) {
             if (!isVerified) {
-                // 4 Individual OTP Input Boxes
+                // 6 Individual OTP Input Boxes
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(boxSpacing),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    for (index in 0 until 4) {
+                    for (index in 0 until 6) {
                         val isFocused = otpValues[index].isNotEmpty()
                         val currentRotation = rotationAnim.value
 
@@ -374,15 +317,15 @@ fun OtpVerificationView(
                                         errorMessage = null
                                         if (newValue.isNotEmpty()) {
                                             triggerRotateGlow()
-                                            if (index < 3) {
+                                            if (index < 5) {
                                                 focusRequesters[index + 1].requestFocus()
                                             } else {
                                                 keyboardController?.hide()
                                             }
                                         }
-                                    } else if (newValue.length == 4 && newValue.all { it.isDigit() }) {
+                                    } else if (newValue.length == 6 && newValue.all { it.isDigit() }) {
                                         // Pasted full OTP
-                                        for (i in 0 until 4) {
+                                        for (i in 0 until 6) {
                                             otpValues[i] = newValue[i].toString()
                                         }
                                         errorMessage = null
@@ -401,16 +344,16 @@ fun OtpVerificationView(
                                             false
                                         }
                                     }
-                                    .padding(horizontal = 8.dp),
+                                    .padding(horizontal = 4.dp),
                                 textStyle = androidx.compose.ui.text.TextStyle(
                                     color = ClayLabel,
-                                    fontSize = 24.sp,
+                                    fontSize = 22.sp,
                                     fontWeight = FontWeight.Bold,
                                     textAlign = TextAlign.Center
                                 ),
                                 keyboardOptions = KeyboardOptions(
                                     keyboardType = KeyboardType.NumberPassword,
-                                    imeAction = if (index == 3) ImeAction.Done else ImeAction.Next
+                                    imeAction = if (index == 5) ImeAction.Done else ImeAction.Next
                                 ),
                                 keyboardActions = KeyboardActions(
                                     onDone = { keyboardController?.hide() }
@@ -469,7 +412,7 @@ fun OtpVerificationView(
         if (errorMessage != null) {
             Text(
                 text = errorMessage!!,
-                color = ClayPrimary,
+                color = androidx.compose.ui.graphics.Color(0xFFC62F3E),
                 fontSize = 12.sp,
                 fontFamily = AurioFontFamily,
                 textAlign = TextAlign.Center,

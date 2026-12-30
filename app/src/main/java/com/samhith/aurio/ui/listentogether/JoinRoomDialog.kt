@@ -60,7 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.samhith.aurio.data.room.MockRoomData
+import com.samhith.aurio.ui.theme.ClaySheet
 import com.samhith.aurio.data.room.Room
 import com.samhith.aurio.data.room.RoomRepository
 import kotlinx.coroutines.delay
@@ -90,6 +90,7 @@ fun JoinRoomDialog(
     onJoinRoom: (Room) -> Unit
 ) {
     var code by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf<String?>(null) }
     var validationState by remember { mutableStateOf<ValidationState>(ValidationState.Idle) }
 
     // Rotation animation for feedback
@@ -119,7 +120,9 @@ fun JoinRoomDialog(
     LaunchedEffect(code) {
         if (code.length == 4) {
             delay(200) // Brief pause for visual effect
-            val matchedRoom = repository.getRoomByCode(code)
+            val answer = repository.getRoomByCode(code)
+            val matchedRoom = answer.getOrNull()
+            message = answer.exceptionOrNull()?.message
             if (matchedRoom != null) {
                 validationState = ValidationState.Success
                 delay(500)
@@ -128,7 +131,8 @@ fun JoinRoomDialog(
                 validationState = ValidationState.Error
                 delay(1200)
                 validationState = ValidationState.Idle
-                code = ""
+                // A wrong code is cleared. After an internet problem it stays, to try again.
+                code = if ((answer.exceptionOrNull() as? com.samhith.aurio.data.net.ApiException)?.code == 404) "" else code.dropLast(1)
                 focusRequester.requestFocus()
                 keyboardController?.show()
             }
@@ -142,7 +146,7 @@ fun JoinRoomDialog(
         Box(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
-                .clayCard(cornerRadius = 28.dp, elevation = 10.dp, backgroundColor = ClayCard)
+                .clayCard(cornerRadius = 28.dp, elevation = 10.dp, backgroundColor = ClaySheet)
                 .padding(24.dp)
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -184,8 +188,8 @@ fun JoinRoomDialog(
                 Spacer(modifier = Modifier.height(4.dp))
 
                 Text(
-                    text = "Enter the 4-digit room code",
-                    color = ClaySecondaryLabel,
+                    text = message ?: "Enter the 4-digit room code",
+                    color = if (message != null) Color(0xFFC0392B) else ClaySecondaryLabel,
                     fontSize = 13.sp,
                     fontFamily = FontFamily.SansSerif
                 )

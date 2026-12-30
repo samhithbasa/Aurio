@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Color
 
 val ClayBackground = Color(0x00F0EFF6)       // Transparent canvas exposing living AppleAmbientGlassCanvas
 val ClaySurface = Color(0xEAFFFFFF)          // 92% translucent white frosted glass surface
+val ClaySheet = Color(0xFFF8F8FD)            // Dialogs and sheets: solid, so the page behind never shows through
 val ClaySurfaceSoft = Color(0xD4F6F5FB)      // 83% translucent white gradient base
 val ClayCard = Color(0xEEFFFFFF)             // 93% frosted glass card surface
 val ClayLabel = Color(0xFF1C1C26)            // High-contrast deep Apple charcoal text (100% readable)

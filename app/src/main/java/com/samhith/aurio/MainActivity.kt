@@ -3,13 +3,13 @@ package com.samhith.aurio
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 
+import com.samhith.aurio.ui.components.rememberAssetImage
 import com.samhith.aurio.data.auth.AuthRepository
 import com.samhith.aurio.data.auth.UserAccount
 import com.samhith.aurio.data.music.MusicRepository
@@ -192,6 +193,23 @@ class MainActivity : ComponentActivity() {
                 val hasCompletedVoiceEnrollment by settingsManager.hasCompletedVoiceEnrollment.collectAsState()
                 var showVoiceEnrollmentDialog by remember { mutableStateOf(false) }
 
+                val isOpeningFromNotification = remember {
+                    intent?.getBooleanExtra("OPEN_FULL_PLAYER", false) == true || openFullPlayerRequest.value
+                }
+                val currentUser by authRepository.currentUserFlow.collectAsState()
+
+                var currentScreen by remember {
+                    mutableStateOf(
+                        if (isOpeningFromNotification && authRepository.currentUserFlow.value != null) {
+                            AppNavScreen.HOME
+                        } else {
+                            AppNavScreen.SPLASH
+                        }
+                    )
+                }
+
+                val isInsideApp = currentScreen != AppNavScreen.SPLASH && currentScreen != AppNavScreen.AUTH
+
                 // Dedicated microphone permission launcher for assistant setup
                 val micPermissionLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.RequestPermission()
@@ -205,9 +223,9 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                // Fresh install or re-enrollment: Request mic permission first, then open 3-take setup
-                LaunchedEffect(hasCompletedVoiceEnrollment) {
-                    if (!hasCompletedVoiceEnrollment) {
+                // Asked once, and only when the listener is signed in and looking at the app
+                LaunchedEffect(hasCompletedVoiceEnrollment, isInsideApp) {
+                    if (isInsideApp && !hasCompletedVoiceEnrollment) {
                         val hasMicPermission = ContextCompat.checkSelfPermission(
                             context,
                             Manifest.permission.RECORD_AUDIO
@@ -220,8 +238,8 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                LaunchedEffect(isHeyMeloEnabled) {
-                    if (isHeyMeloEnabled && ContextCompat.checkSelfPermission(
+                LaunchedEffect(isHeyMeloEnabled, isInsideApp) {
+                    if (isInsideApp && isHeyMeloEnabled && ContextCompat.checkSelfPermission(
                             context,
                             Manifest.permission.RECORD_AUDIO
                         ) == PackageManager.PERMISSION_GRANTED
@@ -250,30 +268,7 @@ class MainActivity : ComponentActivity() {
                 }
 
                 // Load Logo once
-                val logoBitmap: ImageBitmap? = remember {
-                    try {
-                        context.assets.open("Aurio_Logo.png").use { inputStream ->
-                            BitmapFactory.decodeStream(inputStream)?.asImageBitmap()
-                        }
-                    } catch (_: Exception) {
-                        null
-                    }
-                }
-
-                val isOpeningFromNotification = remember {
-                    intent?.getBooleanExtra("OPEN_FULL_PLAYER", false) == true || openFullPlayerRequest.value
-                }
-                val currentUser by authRepository.currentUserFlow.collectAsState()
-
-                var currentScreen by remember {
-                    mutableStateOf(
-                        if (isOpeningFromNotification && authRepository.currentUserFlow.value != null) {
-                            AppNavScreen.HOME
-                        } else {
-                            AppNavScreen.SPLASH
-                        }
-                    )
-                }
+                val logoBitmap: ImageBitmap? = rememberAssetImage("Aurio_Logo.webp")
 
                 var isFullPlayerVisible by remember {
                     mutableStateOf(isOpeningFromNotification && authRepository.currentUserFlow.value != null)
@@ -297,6 +292,38 @@ class MainActivity : ComponentActivity() {
                     bannerJob = scope.launch {
                         delay(3500)
                         isBannerVisible = false
+                    }
+                }
+
+                fun openListenTogether() {
+                    val liveRoom = RoomSessionManager.getInstance().activeRoom.value
+                    activeRoom = liveRoom
+                    currentScreen = if (liveRoom != null) AppNavScreen.ROOM else AppNavScreen.LISTEN_TOGETHER
+                }
+
+                // The host ended the room, or this phone was signed out of it
+                val roomNotice by RoomSessionManager.getInstance().notice.collectAsState()
+                LaunchedEffect(roomNotice) {
+                    roomNotice?.let {
+                        showBanner(it)
+                        activeRoom = null
+                        if (currentScreen == AppNavScreen.ROOM) currentScreen = AppNavScreen.LISTEN_TOGETHER
+                        RoomSessionManager.getInstance().noticeShown()
+                    }
+                }
+
+                // Back button for the screens that have no handler of their own. The deepest one wins.
+                BackHandler(
+                    enabled = currentScreen in setOf(
+                        AppNavScreen.LISTEN_TOGETHER, AppNavScreen.ROOM, AppNavScreen.POPULAR_ROOMS_SEE_ALL,
+                        AppNavScreen.LIBRARY, AppNavScreen.LIKED_SONGS, AppNavScreen.DOWNLOADS,
+                        AppNavScreen.PLAYLISTS_SEE_ALL, AppNavScreen.PROFILE
+                    )
+                ) {
+                    currentScreen = when (currentScreen) {
+                        AppNavScreen.ROOM, AppNavScreen.POPULAR_ROOMS_SEE_ALL -> AppNavScreen.LISTEN_TOGETHER
+                        AppNavScreen.LIKED_SONGS, AppNavScreen.DOWNLOADS, AppNavScreen.PLAYLISTS_SEE_ALL -> AppNavScreen.LIBRARY
+                        else -> AppNavScreen.HOME
                     }
                 }
 
@@ -405,8 +432,9 @@ class MainActivity : ComponentActivity() {
                                                 showBanner("Welcome to Aurio 🎵")
                                                 currentScreen = AppNavScreen.HOME
                                             },
-                                            onRegistrationSuccess = {
-                                                showBanner("Registration successful! Welcome to Aurio 🎵")
+                                            onRegistrationSuccess = { message ->
+                                                showBanner(message)
+                                                currentScreen = AppNavScreen.HOME
                                             }
                                         )
                                     }
@@ -446,7 +474,7 @@ class MainActivity : ComponentActivity() {
                                                     name = artistProfile.name,
                                                     imageUrl = artistProfile.imageUrl,
                                                     genre = "Popular Artist",
-                                                    monthlyListeners = "60M+"
+                                                    monthlyListeners = ""
                                                 )
                                                 previousArtistScreen = AppNavScreen.HOME
                                                 currentScreen = AppNavScreen.ARTIST_DETAIL
@@ -455,13 +483,7 @@ class MainActivity : ComponentActivity() {
                                                 isFullPlayerVisible = true
                                             },
                                             onListenTogetherClick = {
-                                                val liveRoom = RoomSessionManager.getInstance().activeRoom.value
-                                                if (liveRoom != null) {
-                                                    activeRoom = liveRoom
-                                                    currentScreen = AppNavScreen.ROOM
-                                                } else {
-                                                    currentScreen = AppNavScreen.LISTEN_TOGETHER
-                                                }
+                                                openListenTogether()
                                             },
                                             onLibraryClick = {
                                                 currentScreen = AppNavScreen.LIBRARY
@@ -596,6 +618,7 @@ class MainActivity : ComponentActivity() {
                                             },
                                             onHomeClick = { currentScreen = AppNavScreen.HOME },
                                             onLibraryClick = { currentScreen = AppNavScreen.LIBRARY },
+                                            onProfileClick = { currentScreen = AppNavScreen.PROFILE },
                                             onOpenFullPlayer = { isFullPlayerVisible = true }
                                         )
                                     }
@@ -606,13 +629,7 @@ class MainActivity : ComponentActivity() {
                                             onPlaylistsSeeAllClick = { currentScreen = AppNavScreen.PLAYLISTS_SEE_ALL },
                                             onHomeClick = { currentScreen = AppNavScreen.HOME },
                                             onListenTogetherClick = {
-                                                val liveRoom = RoomSessionManager.getInstance().activeRoom.value
-                                                if (liveRoom != null) {
-                                                    activeRoom = liveRoom
-                                                    currentScreen = AppNavScreen.ROOM
-                                                } else {
-                                                    currentScreen = AppNavScreen.LISTEN_TOGETHER
-                                                }
+                                                openListenTogether()
                                             },
                                             onProfileClick = { currentScreen = AppNavScreen.PROFILE },
                                             onOpenFullPlayer = { isFullPlayerVisible = true },
@@ -621,7 +638,7 @@ class MainActivity : ComponentActivity() {
                                                     name = artistProfile.name,
                                                     imageUrl = artistProfile.imageUrl,
                                                     genre = "Followed Artist",
-                                                    monthlyListeners = "Popular Artist"
+                                                    monthlyListeners = ""
                                                 )
                                                 previousArtistScreen = AppNavScreen.LIBRARY
                                                 currentScreen = AppNavScreen.ARTIST_DETAIL
@@ -633,13 +650,7 @@ class MainActivity : ComponentActivity() {
                                             onBackClick = { currentScreen = AppNavScreen.LIBRARY },
                                             onHomeClick = { currentScreen = AppNavScreen.HOME },
                                             onListenTogetherClick = {
-                                                val liveRoom = RoomSessionManager.getInstance().activeRoom.value
-                                                if (liveRoom != null) {
-                                                    activeRoom = liveRoom
-                                                    currentScreen = AppNavScreen.ROOM
-                                                } else {
-                                                    currentScreen = AppNavScreen.LISTEN_TOGETHER
-                                                }
+                                                openListenTogether()
                                             },
                                             onLibraryClick = { currentScreen = AppNavScreen.LIBRARY },
                                             onProfileClick = { currentScreen = AppNavScreen.PROFILE },
@@ -651,13 +662,7 @@ class MainActivity : ComponentActivity() {
                                             onBackClick = { currentScreen = AppNavScreen.LIBRARY },
                                             onHomeClick = { currentScreen = AppNavScreen.HOME },
                                             onListenTogetherClick = {
-                                                val liveRoom = RoomSessionManager.getInstance().activeRoom.value
-                                                if (liveRoom != null) {
-                                                    activeRoom = liveRoom
-                                                    currentScreen = AppNavScreen.ROOM
-                                                } else {
-                                                    currentScreen = AppNavScreen.LISTEN_TOGETHER
-                                                }
+                                                openListenTogether()
                                             },
                                             onLibraryClick = { currentScreen = AppNavScreen.LIBRARY },
                                             onProfileClick = { currentScreen = AppNavScreen.PROFILE },
@@ -675,13 +680,7 @@ class MainActivity : ComponentActivity() {
                                                     HomeTab.LIBRARY -> currentScreen = AppNavScreen.LIBRARY
                                                     HomeTab.PROFILE -> currentScreen = AppNavScreen.PROFILE
                                                     HomeTab.LISTEN_TOGETHER -> {
-                                                        val liveRoom = RoomSessionManager.getInstance().activeRoom.value
-                                                        if (liveRoom != null) {
-                                                            activeRoom = liveRoom
-                                                            currentScreen = AppNavScreen.ROOM
-                                                        } else {
-                                                            currentScreen = AppNavScreen.LISTEN_TOGETHER
-                                                        }
+                                                        openListenTogether()
                                                     }
                                                 }
                                             },
@@ -699,13 +698,7 @@ class MainActivity : ComponentActivity() {
                                             onDownloadsClick = { currentScreen = AppNavScreen.DOWNLOADS },
                                             onHomeClick = { currentScreen = AppNavScreen.HOME },
                                             onListenTogetherClick = {
-                                                val liveRoom = RoomSessionManager.getInstance().activeRoom.value
-                                                if (liveRoom != null) {
-                                                    activeRoom = liveRoom
-                                                    currentScreen = AppNavScreen.ROOM
-                                                } else {
-                                                    currentScreen = AppNavScreen.LISTEN_TOGETHER
-                                                }
+                                                openListenTogether()
                                             },
                                             onLibraryClick = { currentScreen = AppNavScreen.LIBRARY },
                                             onOpenFullPlayer = { isFullPlayerVisible = true },
@@ -772,7 +765,10 @@ class MainActivity : ComponentActivity() {
 
                     if (showVoiceEnrollmentDialog) {
                         VoiceEnrollmentDialog(
-                            onDismiss = { showVoiceEnrollmentDialog = false },
+                            onDismiss = {
+                                showVoiceEnrollmentDialog = false
+                                settingsManager.setVoiceEnrollmentCompleted(true) // ask only once; Settings can open it again
+                            },
                             onEnrollmentComplete = {
                                 settingsManager.setVoiceEnrollmentCompleted(true)
                                 settingsManager.setHeyMeloEnabled(true)

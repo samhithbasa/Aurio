@@ -70,7 +70,7 @@ data class SongRequest(
             return try {
                 val startIdx = text.indexOf("[SONG_REQUEST:")
                 val jsonStart = startIdx + "[SONG_REQUEST:".length
-                val endIdx = text.indexOf("]", startIndex = jsonStart)
+                val endIdx = text.lastIndexOf("]").takeIf { it > jsonStart } ?: -1 // titles may contain "]"
                 val jsonStr = if (endIdx != -1) text.substring(jsonStart, endIdx) else text.substring(jsonStart)
                 fromJson(JSONObject(jsonStr))
             } catch (_: Exception) {
@@ -100,15 +100,15 @@ data class SongRequest(
             var clean = text
             if (clean.contains("[SONG_REQUEST:")) {
                 val start = clean.indexOf("[SONG_REQUEST:")
-                val end = clean.indexOf("]", startIndex = start)
-                if (end != -1) {
+                val end = clean.lastIndexOf("]")
+                if (end > start) {
                     clean = clean.removeRange(start, end + 1)
                 }
             }
             if (clean.contains("[STATUS_UPDATE:")) {
                 val start = clean.indexOf("[STATUS_UPDATE:")
                 val end = clean.indexOf("]", startIndex = start)
-                if (end != -1) {
+                if (end > start) {
                     clean = clean.removeRange(start, end + 1)
                 }
             }

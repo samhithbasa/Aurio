@@ -50,9 +50,11 @@ fun SignUpForm(
     onLoginClick: () -> Unit,
     onVerifyClick: (email: String, pass: String, confirmPass: String) -> Unit,
     onGoogleSignUpClick: () -> Unit = {},
+    isSending: Boolean = false,
+    initialEmail: String = "",
     modifier: Modifier = Modifier
 ) {
-    var email by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf(initialEmail) }
     var password by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
@@ -211,7 +213,7 @@ fun SignUpForm(
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = errorMessage!!,
-                color = ClayPrimary,
+                color = androidx.compose.ui.graphics.Color(0xFFC62F3E),
                 fontSize = 12.sp,
                 fontFamily = AurioFontFamily,
                 modifier = Modifier.fillMaxWidth()
@@ -222,14 +224,19 @@ fun SignUpForm(
 
         // Verify / Continue Button
         AurioGradientButton(
-            text = "Verify",
+            text = if (isSending) "Sending code..." else "Verify",
+            enabled = !isSending,
             onClick = {
                 if (email.isBlank() || password.isBlank() || confirmPassword.isBlank()) {
                     errorMessage = "Please fill in all fields"
+                } else if (!email.trim().matches(Regex("[^@\\s]+@[^@\\s]+\\.[^@\\s]{2,}"))) {
+                    errorMessage = "Please check your email address"
+                } else if (password.length < 8) {
+                    errorMessage = "Use at least 8 characters for your password"
                 } else if (password != confirmPassword) {
                     errorMessage = "Passwords do not match"
                 } else {
-                    onVerifyClick(email, password, confirmPassword)
+                    onVerifyClick(email.trim(), password, confirmPassword)
                 }
             },
             showArrow = true,

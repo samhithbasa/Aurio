@@ -1,254 +1,268 @@
 #include "echo_canceller.h"
-#include <android/log.h>
 
-#define AEC_LOG_TAG "AurioAEC_Native"
+#include <algorithm>
+#include <cmath>
+#include <cstring>
 
 namespace voicecanceller {
 
-EchoCanceller::EchoCanceller(int sample_rate, int frame_size, int /*filter_length_ms*/)
-    : sample_rate_(sample_rate),
-      frame_size_(frame_size),
-      delay_estimator_counter_(0),
-      render_idle_samples_(100000), // Initially idle until ExoPlayer feeds audio
-      capture_idle_samples_(0),
-      render_write_idx_(0),
-      step_size_(0.06f),
-      regularization_(1e-4f),
-      filter_energy_(0.0f),
-      hpf_x1_(0.0f),
-      hpf_x2_(0.0f),
-      hpf_y1_(0.0f),
-      hpf_y2_(0.0f),
-      res_alpha_(0.40f), // Very gentle residual factor (will never squash speech)
-      res_beta_(0.20f)   // Conservative floor (-14 dB max residual attenuation)
-{
-    render_ring_.assign(RING_SIZE, 0.0f);
-    filter_weights_.assign(FILTER_TAPS, 0.0f);
+using aurio::Bin;
 
-    // Preallocate internal buffers to guarantee ZERO heap allocations in audio loop
-    d_buf_.assign(frame_size, 0.0f);
-    ref_buf_.assign(frame_size + FILTER_TAPS, 0.0f);
-    linear_err_.assign(frame_size, 0.0f);
-
-    // Initial estimated transit delay: 50ms across AudioTrack DAC + acoustic flight + AudioRecord ADC
-    delay_samples_ = (sample_rate * 50) / 1000;
+EchoCanceller::EchoCanceller(int, int, int)
+    : ring_(kRing, 0.0f), mic_history_(kSearchMic, 0.0f), ref_(kFft, 0.0f),
+      x_(kParts, Spectrum(kBins)), used_(kParts, Spectrum(kBins)), learning_(kParts, Spectrum(kBins)),
+      power_(kBins, 0.0f), leak_(kBins, 0.1f), keep_(kBins, 1.0f), window_(kFft),
+      mic_last_(kBlock, 0.0f), err_last_(kBlock, 0.0f), echo_last_(kBlock, 0.0f), overlap_(kBlock, 0.0f) {
+    for (int i = 0; i < kFft; ++i) window_[i] = static_cast<float>(std::sin(M_PI * (i + 0.5) / kFft));
 }
 
-EchoCanceller::~EchoCanceller() = default;
-
-void EchoCanceller::SetEstimatedDelayMs(int delay_ms) {
-    std::lock_guard<std::mutex> lock(render_mutex_);
-    delay_samples_ = (sample_rate_ * delay_ms) / 1000;
+void EchoCanceller::ClearFilters() {
+    for (auto* f : {&x_, &used_, &learning_})
+        for (auto& p : *f) std::fill(p.begin(), p.end(), Bin(0, 0));
+    std::fill(power_.begin(), power_.end(), 0.0f);
+    std::fill(leak_.begin(), leak_.end(), 0.1f);
+    std::fill(ref_.begin(), ref_.end(), 0.0f);
+    err_used_ = err_learning_ = err_mic_ = 0;
+    better_ = 0;
 }
 
 void EchoCanceller::Reset() {
-    std::lock_guard<std::mutex> lock(render_mutex_);
-    std::fill(render_ring_.begin(), render_ring_.end(), 0.0f);
-    std::fill(filter_weights_.begin(), filter_weights_.end(), 0.0f);
-    render_write_idx_ = 0;
-    render_idle_samples_ = 100000;
-    capture_idle_samples_ = 0;
-    delay_estimator_counter_ = 0;
-    filter_energy_ = 0.0f;
-    hpf_x1_ = hpf_x2_ = hpf_y1_ = hpf_y2_ = 0.0f;
+    std::lock_guard<std::mutex> lock(mutex_);
+    aligned_ = false;
+    candidate_votes_ = 0;
+    heard_since_ = captured_;
+    next_search_ = captured_;
+    ClearFilters();
 }
 
-void EchoCanceller::FeedRender(const int16_t* render_pcm, int num_samples) {
-    std::lock_guard<std::mutex> lock(render_mutex_);
-    if (!render_pcm || num_samples <= 0) return;
-
-    // Reset render idle counter: music playback is active!
-    render_idle_samples_ = 0;
-
-    // Fast memory copy into the circular ring buffer
-    for (int i = 0; i < num_samples; ++i) {
-        render_ring_[render_write_idx_] = render_pcm[i] / 32768.0f;
-        render_write_idx_ = (render_write_idx_ + 1) % RING_SIZE;
-    }
+void EchoCanceller::FeedRender(const int16_t* pcm, int count) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    for (int i = 0; i < count; ++i) ring_[(written_ + i) & (kRing - 1)] = pcm[i] / 32768.0f;
+    written_ += count;
 }
 
-void EchoCanceller::EstimateDelay(const float* capture, int num_samples) {
-    // Search window for physical hardware delay: 20ms (320 samples) to 300ms (4800 samples)
-    // Covers standard Android AudioTrack latency buffers + acoustic transit time
-    constexpr int MIN_DELAY = 320;
-    constexpr int MAX_DELAY = 4800;
-    constexpr int SUBSAMPLE = 4;
-    constexpr int SEARCH_LEN = 256; // 64ms window for correlation
-
-    if (num_samples < SEARCH_LEN * SUBSAMPLE) return;
-
-    float best_corr = -1.0f;
-    int best_delay = delay_samples_;
-
-    // Calculate capture power
-    float p_cap = 1e-9f;
-    for (int i = 0; i < SEARCH_LEN; ++i) {
-        float s = capture[i * SUBSAMPLE];
-        p_cap += s * s;
+void EchoCanceller::Align() {
+    // Called with the lock held. Compares the microphone's last 0.75 s with the last 2 s of music.
+    // "Whitening" makes every frequency count the same, which gives one sharp peak.
+    std::vector<Bin> music(kSearch), mic(kSearch);
+    const int64_t first = written_ - kSearch;
+    double mic_power = 0, music_power = 0;
+    for (int i = 0; i < kSearch; ++i) {
+        const float v = first + i >= 0 ? ring_[(first + i) & (kRing - 1)] : 0.0f;
+        music[i] = Bin(v, 0);
+        music_power += v * v;
     }
-    if (p_cap < 0.0001f) return; // Mic audio too quiet to reliably estimate cross-correlation
-
-    for (int d = MIN_DELAY; d <= MAX_DELAY; d += (SUBSAMPLE * 4)) {
-        float corr = 0.0f;
-        float p_ref = 1e-9f;
-        int read_start = (render_write_idx_ - d - num_samples + RING_SIZE * 2) % RING_SIZE;
-
-        for (int i = 0; i < SEARCH_LEN; ++i) {
-            int ref_idx = (read_start + i * SUBSAMPLE) % RING_SIZE;
-            float r = render_ring_[ref_idx];
-            float c = capture[i * SUBSAMPLE];
-            corr += r * c;
-            p_ref += r * r;
-        }
-
-        float norm_corr = corr / (std::sqrt(p_cap * p_ref) + 1e-6f);
-        if (norm_corr > best_corr) {
-            best_corr = norm_corr;
-            best_delay = d;
-        }
+    for (int i = 0; i < kSearchMic; ++i) {
+        const float v = mic_history_[(captured_ + i) % kSearchMic];
+        mic[i] = Bin(v, 0);
+        mic_power += v * v;
     }
-
-    // Only adapt delay if correlation clearly identifies physical acoustic coupling (>0.20)
-    if (best_corr > 0.20f) {
-        int old_delay = delay_samples_;
-        delay_samples_ = static_cast<int>(0.85f * delay_samples_ + 0.15f * best_delay);
-        if (std::abs(delay_samples_ - old_delay) > 16 || (delay_estimator_counter_ % 15 == 0)) {
-            __android_log_print(ANDROID_LOG_INFO, AEC_LOG_TAG,
-                                "AEC delay adapted: %d ms (best candidate: %d ms, corr: %.3f)",
-                                (delay_samples_ * 1000) / sample_rate_,
-                                (best_delay * 1000) / sample_rate_,
-                                best_corr);
+    if (mic_power / kSearchMic < 1e-8 || music_power / kSearch < 1e-7) return;
+    search_.forward(music.data());
+    search_.forward(mic.data());
+    for (int i = 0; i < kSearch; ++i) {
+        const Bin c = music[i] * std::conj(mic[i]);
+        const int k = std::min(i, kSearch - i);              // 0.49 Hz per step
+        const bool speech_band = k > 600 && k < 14000;       // about 290 Hz to 6.8 kHz
+        music[i] = speech_band ? c / (std::abs(c) + 1e-9f) : Bin(0, 0);
+    }
+    search_.inverse(music.data());
+    float best = 0, sum = 0;
+    int place = 0;
+    const int range = kSearch - kSearchMic;
+    for (int i = 0; i < range; ++i) {
+        const float v = std::fabs(music[i].real());
+        sum += v;
+        if (v > best) { best = v; place = i; }
+    }
+    const float clarity = best / (sum / range + 1e-12f);
+    // Microphone history starts at captured_ - kSearchMic
+    const int64_t found = first + place - (captured_ - kSearchMic);
+    if (clarity < 7.0f) return;
+    if (candidate_votes_ > 0 && std::llabs(found - candidate_) <= 24) {
+        ++candidate_votes_;
+    } else {
+        candidate_votes_ = 1;
+    }
+    candidate_ = found;
+    // The filter can only look back in time, so its window starts a little after the point that was found
+    const int64_t wanted = found + kLead;
+    if (!aligned_) {
+        if (clarity > 14.0f || candidate_votes_ >= 2) {
+            offset_ = wanted;
+            aligned_ = true;
+            ClearFilters();
+        }
+    } else if (std::llabs(wanted - offset_) > kLead) {
+        // Songs repeat themselves, so a different match only counts when the present one clearly fails
+        const bool failing = err_used_ > 0.8f * err_mic_;
+        if (failing && candidate_votes_ >= 3) {
+            offset_ = wanted;
+            ClearFilters();
         }
     }
 }
 
-void EchoCanceller::ProcessCapture(const int16_t* capture_pcm, int16_t* clean_out, int num_samples) {
-    if (!capture_pcm || !clean_out || num_samples <= 0) return;
-
-    // Resize internal buffers only if chunk size dynamically changed (normally never happens)
-    if (static_cast<int>(d_buf_.size()) < num_samples) {
-        d_buf_.resize(num_samples);
-        linear_err_.resize(num_samples);
-        ref_buf_.resize(num_samples + FILTER_TAPS);
+void EchoCanceller::ProcessCapture(const int16_t* capture, int16_t* clean, int count) {
+    for (int i = 0; i < count; ++i) {
+        // 80 Hz high-pass: removes handling thumps, keeps every voice
+        const float x = capture[i] / 32768.0f;
+        const float y = 0.9780305f * x - 1.9560610f * hp_x1_ + 0.9780305f * hp_x2_ + 1.9555780f * hp_y1_ - 0.9565436f * hp_y2_;
+        hp_x2_ = hp_x1_; hp_x1_ = x; hp_y2_ = hp_y1_; hp_y1_ = y;
+        in_.push_back(y);
     }
-
-    // 1. Apply 2nd-order Butterworth High-Pass Filter @ 80 Hz to microphone capture
-    // b = [0.9780305, -1.9560610, 0.9780305], a = [1.0, -1.9555780, 0.9565436]
-    // Strips sub-audible mechanical rumble, frame thumps, and handling noise (<80Hz)
-    // while keeping 100% of human voice fundamental frequencies (>85Hz)
-    for (int i = 0; i < num_samples; ++i) {
-        float raw_d = capture_pcm[i] / 32768.0f;
-        float d = 0.9780305f * raw_d - 1.9560610f * hpf_x1_ + 0.9780305f * hpf_x2_
-                  - (-1.9555780f * hpf_y1_ + 0.9565436f * hpf_y2_);
-        hpf_x2_ = hpf_x1_;
-        hpf_x1_ = raw_d;
-        hpf_y2_ = hpf_y1_;
-        hpf_y1_ = d;
-        d_buf_[i] = d;
+    size_t used = 0;
+    float block[kBlock];
+    while (in_.size() - used >= static_cast<size_t>(kBlock)) {
+        Block(in_.data() + used, block);
+        out_.insert(out_.end(), block, block + kBlock);
+        used += kBlock;
     }
+    in_.erase(in_.begin(), in_.begin() + static_cast<long>(used));
+    const int ready = std::min<int>(count, static_cast<int>(out_.size()));
+    const int missing = count - ready;                       // only before the very first block
+    std::memset(clean, 0, sizeof(int16_t) * missing);
+    for (int i = 0; i < ready; ++i)
+        clean[missing + i] = static_cast<int16_t>(std::lround(std::clamp(out_[i], -1.0f, 1.0f) * 32767.0f));
+    out_.erase(out_.begin(), out_.begin() + ready);
+}
 
-    // 2. Short critical section: Extract reference slice from ring buffer, then unlock immediately!
-    bool is_render_active = false;
+void EchoCanceller::Block(const float* mic, float* out) {
+    bool active = false;
     {
-        std::lock_guard<std::mutex> lock(render_mutex_);
-        capture_idle_samples_ = 0;
-        render_idle_samples_ += num_samples;
-
-        if (render_idle_samples_ <= (sample_rate_ / 4)) {
-            is_render_active = true;
-
-            // Extract aligned reference slice
-            int read_start = (render_write_idx_ - delay_samples_ - num_samples - FILTER_TAPS + RING_SIZE * 3) % RING_SIZE;
-            for (int i = 0; i < num_samples + FILTER_TAPS; ++i) {
-                int idx = (read_start + i) % RING_SIZE;
-                ref_buf_[i] = render_ring_[idx];
-            }
+        std::lock_guard<std::mutex> lock(mutex_);
+        for (int i = 0; i < kBlock; ++i) mic_history_[(captured_ + i) % kSearchMic] = mic[i];
+        captured_ += kBlock;
+        if (written_ != written_at_last_capture_) {
+            written_at_last_capture_ = written_;
+            still_since_ = captured_;
         }
-    } // Mutex unlocked here! ExoPlayer's FeedRender callback is NEVER blocked by delay estimation or NLMS.
-
-    // Fast-path: When music is NOT playing (no render frames fed for > 250ms):
-    // Pass through high-passed microphone audio with zero processing and zero distortion.
-    if (!is_render_active) {
-        for (int i = 0; i < num_samples; ++i) {
-            float clamped = std::max(-1.0f, std::min(1.0f, d_buf_[i]));
-            clean_out[i] = static_cast<int16_t>(clamped * 32767.0f);
+        const bool music_flowing = written_ > 0 && captured_ - still_since_ < 24000;
+        if (!music_flowing) {                                // paused: the distance changes on resume
+            aligned_ = false;
+            candidate_votes_ = 0;
+            heard_since_ = captured_;
         }
-        return;
-    }
-
-    // Periodically estimate transit delay OUTSIDE the mutex (every 3 frames ~ 240ms)
-    delay_estimator_counter_++;
-    if (delay_estimator_counter_ % 3 == 0) {
-        EstimateDelay(d_buf_.data(), num_samples);
-    }
-
-    // 3. Primary Stage: Adaptive NLMS Linear Filter with Geigel-Style Double-Talk Protection
-    float total_mic_energy = 1e-9f;
-    float total_ref_energy = 1e-9f;
-
-    for (int i = 0; i < num_samples; ++i) {
-        total_mic_energy += d_buf_[i] * d_buf_[i];
-        total_ref_energy += ref_buf_[i + FILTER_TAPS] * ref_buf_[i + FILTER_TAPS];
-    }
-    total_mic_energy /= static_cast<float>(num_samples);
-    total_ref_energy /= static_cast<float>(num_samples);
-
-    // Double-talk detection:
-    // At startup when filter_energy_ < 0.0005, the filter has not yet converged.
-    // We NEVER declare double-talk during startup, allowing NLMS to adapt and learn the echo path!
-    // Once converged (filter_energy_ >= 0.0005), if mic energy strongly exceeds reference energy,
-    // near-end speech is present! Freeze adaptation to prevent voice distortion.
-    bool is_double_talk = false;
-    if (filter_energy_ >= 0.0005f) {
-        if (total_mic_energy > total_ref_energy * 3.0f && total_mic_energy > 0.0015f) {
-            is_double_talk = true;
+        if (music_flowing && captured_ - heard_since_ >= kSearchMic && captured_ >= next_search_) {
+            Align();
+            next_search_ = captured_ + (aligned_ && err_used_ < 0.8f * err_mic_ ? 32000 : 5120);
         }
-    }
-
-    float new_filter_energy = 0.0f;
-    for (int i = 0; i < num_samples; ++i) {
-        const float* x = &ref_buf_[i]; // FILTER_TAPS samples of reference history
-
-        float y = 0.0f;
-        float norm_x = regularization_;
-        for (int k = 0; k < FILTER_TAPS; ++k) {
-            float x_k = x[FILTER_TAPS - 1 - k];
-            y += filter_weights_[k] * x_k;
-            norm_x += x_k * x_k;
-        }
-
-        float d = d_buf_[i];
-        float e = d - y;
-        linear_err_[i] = e;
-
-        // Adapt filter when not in double-talk and reference has valid energy
-        if (!is_double_talk && norm_x > 0.001f) {
-            float mu = step_size_ / norm_x;
-            for (int k = 0; k < FILTER_TAPS; ++k) {
-                float x_k = x[FILTER_TAPS - 1 - k];
-                filter_weights_[k] += mu * e * x_k;
+        if (aligned_) {
+            const int64_t from = captured_ - kBlock + offset_;
+            if (from + kBlock <= written_ && from >= written_ - kRing && from >= 0) {
+                std::memmove(ref_.data(), ref_.data() + kBlock, sizeof(float) * kBlock);
+                const float target = gain_target_.load();
+                for (int i = 0; i < kBlock; ++i) {
+                    gain_ += (target - gain_) * 0.004f;
+                    ref_[kBlock + i] = ring_[(from + i) & (kRing - 1)] * gain_;
+                }
+                active = true;
+            } else {
+                aligned_ = false;
             }
         }
     }
 
-    for (int k = 0; k < FILTER_TAPS; ++k) {
-        new_filter_energy += filter_weights_[k] * filter_weights_[k];
-    }
-    // Safety clamp: Acoustic coupling in mobile handset never exceeds 0 dB (energy > 1.0)
-    if (new_filter_energy > 1.0f) {
-        float scale = 1.0f / std::sqrt(new_filter_energy);
-        for (int k = 0; k < FILTER_TAPS; ++k) {
-            filter_weights_[k] *= scale;
-        }
-        new_filter_energy = 1.0f;
-    }
-    filter_energy_ = new_filter_energy;
+    float error[kBlock], echo[kBlock] = {0};
+    if (!active) {
+        std::memcpy(error, mic, sizeof(error));
+    } else {
+        std::vector<Bin> work(kFft);
+        for (int i = 0; i < kFft; ++i) work[i] = Bin(ref_[i], 0);
+        fft_.forward(work.data());
+        x_pos_ = (x_pos_ + kParts - 1) % kParts;
+        std::copy(work.begin(), work.begin() + kBins, x_[x_pos_].begin());
+        for (int k = 0; k < kBins; ++k) power_[k] += 0.15f * (std::norm(x_[x_pos_][k]) - power_[k]);
 
-    // 4. Output linear NLMS error directly (bypassing residual suppression to preserve quiet speech)
-    for (int i = 0; i < num_samples; ++i) {
-        float clamped = std::max(-1.0f, std::min(1.0f, linear_err_[i]));
-        clean_out[i] = static_cast<int16_t>(clamped * 32767.0f);
+        auto run = [&](const std::vector<Spectrum>& w, float* y) {
+            std::fill(work.begin(), work.end(), Bin(0, 0));
+            for (int p = 0; p < kParts; ++p) {
+                const Bin* x = x_[(x_pos_ + p) % kParts].data();
+                const Bin* h = w[p].data();
+                for (int k = 0; k < kBins; ++k)
+                    work[k] += Bin(x[k].real() * h[k].real() - x[k].imag() * h[k].imag(),
+                                   x[k].real() * h[k].imag() + x[k].imag() * h[k].real());
+            }
+            for (int k = 1; k < kFft / 2; ++k) work[kFft - k] = std::conj(work[k]);
+            fft_.inverse(work.data());
+            for (int i = 0; i < kBlock; ++i) y[i] = work[kBlock + i].real();
+        };
+
+        float y_learning[kBlock], e_learning[kBlock];
+        run(used_, echo);
+        run(learning_, y_learning);
+        float eu = 0, el = 0, em = 0;
+        for (int i = 0; i < kBlock; ++i) {
+            error[i] = mic[i] - echo[i];
+            e_learning[i] = mic[i] - y_learning[i];
+            eu += error[i] * error[i];
+            el += e_learning[i] * e_learning[i];
+            em += mic[i] * mic[i];
+        }
+        err_used_ += 0.2f * (eu - err_used_);
+        err_learning_ += 0.2f * (el - err_learning_);
+        err_mic_ += 0.2f * (em - err_mic_);
+        better_ = (err_learning_ < 0.9f * err_used_ && err_learning_ < err_mic_) ? better_ + 1 : 0;
+        if (better_ >= 3) {
+            used_ = learning_;
+            err_used_ = err_learning_;
+            better_ = 0;
+        } else if (err_learning_ > 4.0f * err_used_ + 1e-6f) {
+            learning_ = used_;                               // a voice pushed it away: start again from the good one
+            err_learning_ = err_used_;
+        }
+        if (err_used_ > 1.5f * err_mic_ + 1e-6f) {           // worse than doing nothing: the room changed
+            for (auto& p : used_) std::fill(p.begin(), p.end(), Bin(0, 0));
+            err_used_ = err_mic_;
+        }
+
+        // Learn from this block
+        std::fill(work.begin(), work.end(), Bin(0, 0));
+        for (int i = 0; i < kBlock; ++i) work[kBlock + i] = Bin(e_learning[i], 0);
+        fft_.forward(work.data());
+        std::vector<Bin> step(kBins);
+        for (int k = 0; k < kBins; ++k) step[k] = work[k] * (0.5f / (power_[k] * kParts + 0.02f));
+        for (int p = 0; p < kParts; ++p) {
+            const Bin* x = x_[(x_pos_ + p) % kParts].data();
+            for (int k = 0; k < kBins; ++k) work[k] = std::conj(x[k]) * step[k];
+            for (int k = 1; k < kFft / 2; ++k) work[kFft - k] = std::conj(work[k]);
+            fft_.inverse(work.data());
+            for (int i = 0; i < kBlock; ++i) { work[i] = Bin(work[i].real(), 0); work[kBlock + i] = Bin(0, 0); }
+            fft_.forward(work.data());
+            for (int k = 0; k < kBins; ++k) learning_[p][k] += work[k];
+        }
+    }
+
+    // Turn down what is left of the music, frequency by frequency
+    std::vector<Bin> e(kFft), y(kFft);
+    for (int i = 0; i < kBlock; ++i) {
+        e[i] = Bin(err_last_[i] * window_[i], 0);
+        e[kBlock + i] = Bin(error[i] * window_[kBlock + i], 0);
+        y[i] = Bin(echo_last_[i] * window_[i], 0);
+        y[kBlock + i] = Bin(echo[i] * window_[kBlock + i], 0);
+    }
+    std::copy(error, error + kBlock, err_last_.begin());
+    std::copy(echo, echo + kBlock, echo_last_.begin());
+    fft_.forward(e.data());
+    fft_.forward(y.data());
+    for (int k = 0; k < kBins; ++k) {
+        const float pe = std::norm(e[k]) + 1e-9f, py = std::norm(y[k]);
+        float want = 1.0f;
+        if (active) {
+            // The leftover share follows down quickly and up slowly, so a voice does not raise it
+            const float share = std::min(1.0f, pe / (py + 1e-9f));
+            leak_[k] += (share < leak_[k] ? 0.08f : 0.004f) * (share - leak_[k]);
+            want = std::clamp(1.0f - 1.6f * leak_[k] * py / pe, 0.12f, 1.0f);
+        }
+        keep_[k] += (want > keep_[k] ? 0.7f : 0.45f) * (want - keep_[k]);
+        e[k] *= keep_[k];
+    }
+    for (int k = 1; k < kFft / 2; ++k) e[kFft - k] = std::conj(e[k]);
+    fft_.inverse(e.data());
+    for (int i = 0; i < kBlock; ++i) {
+        out[i] = overlap_[i] + e[i].real() * window_[i];
+        overlap_[i] = e[kBlock + i].real() * window_[kBlock + i];
     }
 }
 
-} // namespace voicecanceller
+}  // namespace voicecanceller

@@ -90,6 +90,7 @@ import com.samhith.aurio.ui.components.MiniPlayer
 import com.samhith.aurio.ui.dialogs.SongActionDialog
 import com.samhith.aurio.ui.library.AddToPlaylistSheet
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.samhith.aurio.ui.theme.*
 
 
@@ -138,6 +139,15 @@ fun SearchSeeAllScreen(
     var isSearching by remember { mutableStateOf(true) }
     var selectedSongForAction by remember { mutableStateOf<SongItem?>(null) }
     var songForPlaylistSheet by remember { mutableStateOf<SongItem?>(null) }
+
+    fun playPlaylist(playlist: PlaylistItem) {
+        android.widget.Toast.makeText(context, "Opening ${playlist.title}…", android.widget.Toast.LENGTH_SHORT).show()
+        scope.launch {
+            val songs = musicRepository.getPlaylistSongs(playlist)
+            if (songs.isNotEmpty()) playerManager.playQueue(songs, source = playlist.title)
+            else android.widget.Toast.makeText(context, "This playlist can't be opened right now", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
 
     // Live debounced multi-category search execution
     LaunchedEffect(searchQuery, selectedCategory) {
@@ -193,7 +203,7 @@ fun SearchSeeAllScreen(
             .background(ClayBackground)
     ) {
         LazyColumn(
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 160.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 196.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier
                 .fillMaxSize()
@@ -328,17 +338,7 @@ fun SearchSeeAllScreen(
                             },
                             onSongLongClick = { selectedSongForAction = it },
                             onArtistClick = onArtistClick,
-                            onPlaylistClick = { pl ->
-                                // Play playlist songs by query
-                                playerManager.playSong(
-                                    SongItem(
-                                        id = pl.id,
-                                        title = pl.title,
-                                        artist = pl.subtitle,
-                                        thumbnailUrl = pl.thumbnailUrl
-                                    )
-                                )
-                            },
+                            onPlaylistClick = ::playPlaylist,
                             onVideoClick = { video ->
                                 playerManager.playSong(video)
                             },
@@ -372,16 +372,7 @@ fun SearchSeeAllScreen(
                     SearchCategory.PLAYLISTS -> {
                         renderPlaylistsCategorySection(
                             playlists = playlistsList,
-                            onPlaylistClick = { pl ->
-                                playerManager.playSong(
-                                    SongItem(
-                                        id = pl.id,
-                                        title = pl.title,
-                                        artist = pl.subtitle,
-                                        thumbnailUrl = pl.thumbnailUrl
-                                    )
-                                )
-                            }
+                            onPlaylistClick = ::playPlaylist
                         )
                     }
 
@@ -1331,7 +1322,7 @@ private fun SearchArtistRowCard(
                 Spacer(modifier = Modifier.height(2.dp))
 
                 Text(
-                    text = "${artist.genre} • ${artist.monthlyListeners} listeners",
+                    text = listOf(artist.genre, artist.monthlyListeners).filter { it.isNotBlank() }.joinToString(" • "),
                     color = ClaySecondaryLabel,
                     fontSize = 12.sp,
                     fontFamily = FontFamily.SansSerif,

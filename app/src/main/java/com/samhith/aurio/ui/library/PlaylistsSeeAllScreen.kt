@@ -69,6 +69,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.samhith.aurio.ui.theme.ClaySheet
 import com.samhith.aurio.data.library.LibraryRepository
 import com.samhith.aurio.data.library.PlaylistData
 import com.samhith.aurio.data.music.SongItem
@@ -291,7 +292,7 @@ fun PlaylistsSeeAllScreen(
             } else {
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(2),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 140.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 196.dp),
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                     modifier = Modifier
@@ -358,7 +359,7 @@ fun PlaylistsSeeAllScreen(
 
         AlertDialog(
             onDismissRequest = { showCreateDialog = false },
-            containerColor = ClaySurface,
+            containerColor = ClaySheet,
             title = {
                 Text(
                     "New Playlist",
@@ -429,7 +430,7 @@ fun PlaylistsSeeAllScreen(
         ModalBottomSheet(
             onDismissRequest = { selectedPlaylistForDetail = null },
             sheetState = sheetState,
-            containerColor = ClaySurface,
+            containerColor = ClaySheet,
             dragHandle = {
                 Box(
                     modifier = Modifier

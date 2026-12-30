@@ -6,8 +6,11 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 add_library(voice_canceller SHARED
     echo_canceller.cpp
+    spatial_engine.cpp
     voice_canceller_jni.cpp
 )
+
+target_compile_options(voice_canceller PRIVATE -O3 -ffast-math)
 
 target_include_directories(voice_canceller PRIVATE .)
 

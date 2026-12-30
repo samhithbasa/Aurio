@@ -63,6 +63,7 @@ import coil3.request.crossfade
 import com.samhith.aurio.data.library.LibraryRepository
 import com.samhith.aurio.data.library.PlaylistData
 import com.samhith.aurio.data.music.SongItem
+import com.samhith.aurio.ui.theme.ClaySheet
 import com.samhith.aurio.ui.theme.ClayLabel
 import com.samhith.aurio.ui.theme.ClayPrimary
 import com.samhith.aurio.ui.theme.ClaySurface
@@ -93,7 +94,7 @@ fun AddToPlaylistSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = ClaySurface,
+        containerColor = ClaySheet,
         dragHandle = {
             Box(
                 modifier = Modifier

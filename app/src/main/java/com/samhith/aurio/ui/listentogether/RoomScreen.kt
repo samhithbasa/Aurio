@@ -1,6 +1,5 @@
 package com.samhith.aurio.ui.listentogether
 
-import android.graphics.BitmapFactory
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.fadeIn
@@ -42,7 +41,9 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.EmojiEmotions
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
@@ -85,9 +86,10 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import com.samhith.aurio.ui.theme.ClaySheet
+import com.samhith.aurio.ui.components.rememberAssetImage
 import com.samhith.aurio.data.auth.AuthRepository
 import com.samhith.aurio.data.player.AudioPlayerManager
-import com.samhith.aurio.data.room.MockRoomData
 import com.samhith.aurio.data.room.Room
 import com.samhith.aurio.data.room.RoomMessage
 import com.samhith.aurio.data.room.RoomParticipant
@@ -155,23 +157,34 @@ fun RoomScreen(
     val requestStatuses by sessionManager.requestStatuses.collectAsState()
     val queue by playerManager.queue.collectAsState()
     val currentIndex by playerManager.currentIndex.collectAsState()
+    val likedSongIds by playerManager.likedSongIds.collectAsState()
+    val isConnected by sessionManager.isConnected.collectAsState()
     var showChatDialog by remember { mutableStateOf(false) }
+    var showListeners by remember { mutableStateOf(false) }
+
+    fun invite() {
+        val text = "Listen with me on Aurio 🎵\nRoom: ${currentRoom.name}\nCode: ${currentRoom.code}\n" +
+            "Open Aurio, tap Listen Together, then Join Room."
+        val send = android.content.Intent(android.content.Intent.ACTION_SEND)
+            .setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text)
+        context.startActivity(android.content.Intent.createChooser(send, "Invite friends"))
+    }
+
+    fun copyCode() {
+        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Aurio room code", currentRoom.code))
+        android.widget.Toast.makeText(context, "Room code ${currentRoom.code} copied", android.widget.Toast.LENGTH_SHORT).show()
+    }
 
     // Load banner
-    val bannerBitmap: ImageBitmap? = remember {
-        try {
-            context.assets.open("Listen_Together.png").use { stream ->
-                BitmapFactory.decodeStream(stream)?.asImageBitmap()
-            }
-        } catch (_: Exception) { null }
-    }
+    val bannerBitmap: ImageBitmap? = rememberAssetImage("Listen_Together.webp")
 
     // Draggable chat icon state
     val density = LocalDensity.current
     val screenWidth = with(density) { LocalConfiguration.current.screenWidthDp.dp.toPx() }
     val screenHeight = with(density) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
     var chatIconOffsetX by remember { mutableFloatStateOf(screenWidth - with(density) { 76.dp.toPx() }) }
-    var chatIconOffsetY by remember { mutableFloatStateOf(screenHeight * 0.55f) }
+    var chatIconOffsetY by remember { mutableFloatStateOf(screenHeight * 0.69f) }
 
     Box(
         modifier = Modifier
@@ -182,7 +195,7 @@ fun RoomScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .padding(bottom = 160.dp)
+                .padding(bottom = 196.dp)
                 .verticalScroll(rememberScrollState())
         ) {
             // ── Header ──
@@ -201,24 +214,14 @@ fun RoomScreen(
                         modifier = Modifier.size(28.dp)
                     )
                 }
-                Row {
-                    IconButton(onClick = { /* Settings */ }) {
-                        Icon(
-                            imageVector = Icons.Default.Settings,
-                            contentDescription = "Settings",
-                            tint = ClayLabel.copy(alpha = 0.7f),
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                    IconButton(onClick = { /* More options */ }) {
-                        Icon(
-                            imageVector = Icons.Default.MoreVert,
-                            contentDescription = "More",
-                            tint = ClayLabel.copy(alpha = 0.7f),
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                }
+                Text(
+                    text = if (isConnected) "● Live" else "Connecting…",
+                    color = if (isConnected) ClayMintDark else ClaySecondaryLabel,
+                    fontSize = 13.sp,
+                    fontFamily = FontFamily.SansSerif,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(end = 12.dp)
+                )
             }
 
             // ── Room Banner ──
@@ -278,7 +281,7 @@ fun RoomScreen(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "${if (currentRoom.isPublic) "Public Room" else "Private Room"} · Code: ${currentRoom.code} · ${currentRoom.listenerCount} Listening",
+                    text = "${if (currentRoom.isPublic) "Public Room" else "Private Room"} · Code: ${currentRoom.code} · ${participants.size} Listening",
                     color = ClaySecondaryLabel,
                     fontSize = 13.sp,
                     fontFamily = FontFamily.SansSerif
@@ -301,21 +304,6 @@ fun RoomScreen(
                                 .clip(RoundedCornerShape(14.dp))
                                 .border(1.dp, ClayInset, RoundedCornerShape(14.dp))
                                 .padding(horizontal = 12.dp, vertical = 5.dp)
-                        )
-                    }
-                    // + button for adding tags
-                    Box(
-                        modifier = Modifier
-                            .size(28.dp)
-                            .clip(CircleShape)
-                            .border(1.dp, ClayInset, CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Add,
-                            contentDescription = "Add Tag",
-                            tint = ClaySecondaryLabel,
-                            modifier = Modifier.size(14.dp)
                         )
                     }
                 }
@@ -342,17 +330,17 @@ fun RoomScreen(
                 RoomActionButton(
                     icon = Icons.Default.PersonAdd,
                     label = "Invite\nFriends",
-                    onClick = { /* TODO: invite */ }
+                    onClick = ::invite
                 )
                 RoomActionButton(
-                    icon = Icons.Default.Share,
-                    label = "Share\nRoom",
-                    onClick = { /* TODO: share */ }
+                    icon = Icons.Default.ContentCopy,
+                    label = "Copy\nCode",
+                    onClick = ::copyCode
                 )
                 RoomActionButton(
                     icon = Icons.Default.Groups,
-                    label = "Listeners\n(${currentRoom.listenerCount})",
-                    onClick = { /* TODO: show listeners */ }
+                    label = "Listeners\n(${participants.size})",
+                    onClick = { showListeners = true }
                 )
                 RoomActionButton(
                     icon = Icons.AutoMirrored.Filled.ExitToApp,
@@ -407,11 +395,19 @@ fun RoomScreen(
                             tint = ClayPrimary,
                             modifier = Modifier.size(22.dp)
                         )
+                        if (!currentSong?.thumbnailUrl.isNullOrBlank()) {
+                            AsyncImage(
+                                model = currentSong?.thumbnailUrl,
+                                contentDescription = currentSong?.title,
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop
+                            )
+                        }
                     }
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = currentSong?.title ?: "Malne Royaan",
+                            text = currentSong?.title ?: if (isHost) "Play a song to start" else "Waiting for the host",
                             color = ClayLabel,
                             fontSize = 15.sp,
                             fontFamily = FontFamily.SansSerif,
@@ -420,7 +416,7 @@ fun RoomScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = currentSong?.artist ?: "Tanveer Evan",
+                            text = currentSong?.artist ?: "Everyone hears it together",
                             color = ClaySecondaryLabel,
                             fontSize = 13.sp,
                             fontFamily = FontFamily.SansSerif,
@@ -428,17 +424,20 @@ fun RoomScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+                    currentSong?.let { song ->
+                    val isLiked = song.id in likedSongIds
                     Icon(
-                        imageVector = Icons.Default.Favorite,
-                        contentDescription = "Like",
+                        imageVector = if (isLiked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                        contentDescription = if (isLiked) "Unlike" else "Like",
                         tint = ClayPrimary,
                         modifier = Modifier
                             .size(24.dp)
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null
-                            ) { /* toggle like */ }
+                            ) { playerManager.toggleLikeSong(song) }
                     )
+                    }
                 }
             }
 
@@ -463,7 +462,7 @@ fun RoomScreen(
                     modifier = Modifier.clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
-                    ) { /* See all */ },
+                    ) { showListeners = true },
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
@@ -495,7 +494,8 @@ fun RoomScreen(
                 item {
                     // Add button
                     Column(
-                        horizontalAlignment = Alignment.CenterHorizontally
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.clickable(onClick = ::invite)
                     ) {
                         Box(
                             modifier = Modifier
@@ -513,7 +513,7 @@ fun RoomScreen(
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Add",
+                            text = "Invite",
                             color = ClaySecondaryLabel,
                             fontSize = 11.sp,
                             fontFamily = FontFamily.SansSerif
@@ -521,8 +521,6 @@ fun RoomScreen(
                     }
                 }
             }
-
-            Spacer(modifier = Modifier.height(20.dp))
 
             Spacer(modifier = Modifier.height(24.dp))
 
@@ -536,14 +534,14 @@ fun RoomScreen(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "Room Queue",
+                        text = if (isHost) "Room Queue" else "Song requests",
                         color = ClayLabel,
                         fontSize = 16.sp,
                         fontFamily = FontFamily.SansSerif,
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Box(
+                    if (isHost) Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(10.dp))
                             .background(ClaySurface)
@@ -551,7 +549,7 @@ fun RoomScreen(
                             .padding(horizontal = 8.dp, vertical = 2.dp)
                     ) {
                         Text(
-                            text = if (isHost) "Host Queue (${queue.size})" else "Live Queue (${queue.size})",
+                            text = "${queue.size} songs",
                             color = ClayPrimary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -563,7 +561,7 @@ fun RoomScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            if (queue.isEmpty()) {
+            if (isHost && queue.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -575,13 +573,22 @@ fun RoomScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Queue is empty. Play or request songs to listen together!",
+                        text = "Your queue is empty. Play a song and everyone hears it.",
                         color = ClaySecondaryLabel,
                         fontSize = 13.sp,
                         fontFamily = FontFamily.SansSerif,
                         textAlign = TextAlign.Center
                     )
                 }
+            } else if (!isHost) {
+                Text(
+                    text = "The host chooses the music. To ask for a song, find it in search, open its menu and send a request.",
+                    color = ClaySecondaryLabel,
+                    fontSize = 13.sp,
+                    fontFamily = FontFamily.SansSerif,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
             } else {
                 Column(
                     modifier = Modifier
@@ -785,7 +792,7 @@ fun RoomScreen(
             RoomChatDialog(
                 roomName = currentRoom.name,
                 messages = chatMessages,
-                currentUserId = currentUser?.supabaseId ?: currentUser?.email ?: "local_user",
+                currentUserId = currentUser?.userId.orEmpty(),
                 isHost = isHost,
                 requestStatuses = requestStatuses,
                 onAcceptRequest = { request -> sessionManager.respondToSongRequest(request, accept = true) },
@@ -793,6 +800,42 @@ fun RoomScreen(
                 onSendMessage = { sessionManager.sendMessage(it) },
                 onDismiss = { showChatDialog = false }
             )
+        }
+
+        if (showListeners) {
+            androidx.compose.ui.window.Dialog(onDismissRequest = { showListeners = false }) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(ClaySheet)
+                        .padding(20.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Text(
+                        text = "In the room (${participants.size})",
+                        color = ClayLabel,
+                        fontSize = 18.sp,
+                        fontFamily = FontFamily.SansSerif,
+                        fontWeight = FontWeight.Bold
+                    )
+                    participants.forEach { person ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            ParticipantAvatar(participant = person, showName = false)
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                text = person.name + if (person.userId == currentUser?.userId) " (you)" else "",
+                                color = ClayLabel,
+                                fontSize = 15.sp,
+                                fontFamily = FontFamily.SansSerif,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (person.isHost) Text(text = "Host", color = ClayPrimary, fontSize = 13.sp)
+                        }
+                    }
+                }
+            }
         }
 
         // ── Host Song Request Dialog ──
@@ -860,7 +903,7 @@ private fun RoomActionButton(
  * Participant avatar with online indicator, name, and Google avatar image support.
  */
 @Composable
-private fun ParticipantAvatar(participant: RoomParticipant) {
+private fun ParticipantAvatar(participant: RoomParticipant, showName: Boolean = true) {
     val context = LocalContext.current
     Column(
         horizontalAlignment = Alignment.CenterHorizontally
@@ -926,8 +969,8 @@ private fun ParticipantAvatar(participant: RoomParticipant) {
                 )
             }
         }
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
+        if (showName) Spacer(modifier = Modifier.height(4.dp))
+        if (showName) Text(
             text = participant.name,
             color = ClayLabel,
             fontSize = 11.sp,
@@ -935,80 +978,5 @@ private fun ParticipantAvatar(participant: RoomParticipant) {
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-    }
-}
-
-/**
- * Chat message bubble matching the reference design with Google avatar support.
- */
-@Composable
-private fun ChatMessageBubble(message: RoomMessage) {
-    val context = LocalContext.current
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.Top
-    ) {
-        // Avatar circle
-        Box(
-            modifier = Modifier
-                .size(32.dp)
-                .clip(CircleShape)
-                .background(
-                    Brush.linearGradient(
-                        listOf(ClayPrimary.copy(alpha = 0.12f), ClayPrimary.copy(alpha = 0.12f))
-                    )
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            if (message.avatarUrl.isNotBlank()) {
-                AsyncImage(
-                    model = ImageRequest.Builder(context)
-                        .data(message.avatarUrl)
-                        .crossfade(true)
-                        .build(),
-                    contentDescription = message.senderName,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clip(CircleShape),
-                    contentScale = ContentScale.Crop
-                )
-            } else {
-                Text(
-                    text = message.senderName.firstOrNull()?.toString() ?: "?",
-                    color = ClayLabel,
-                    fontSize = 14.sp,
-                    fontFamily = FontFamily.SansSerif,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        }
-        Spacer(modifier = Modifier.width(10.dp))
-        Column {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = message.senderName,
-                    color = ClayPrimary,
-                    fontSize = 13.sp,
-                    fontFamily = FontFamily.SansSerif,
-                    fontWeight = FontWeight.Bold
-                )
-                if (message.timestamp.isNotEmpty()) {
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = message.timestamp,
-                        color = ClaySecondaryLabel.copy(alpha = 0.6f),
-                        fontSize = 11.sp,
-                        fontFamily = FontFamily.SansSerif
-                    )
-                }
-            }
-            Text(
-                text = message.text,
-                color = ClayLabel.copy(alpha = 0.9f),
-                fontSize = 13.sp,
-                fontFamily = FontFamily.SansSerif,
-                lineHeight = 18.sp
-            )
-        }
     }
 }

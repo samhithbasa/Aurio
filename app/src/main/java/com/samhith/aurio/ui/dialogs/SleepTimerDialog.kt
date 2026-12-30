@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.samhith.aurio.ui.auth.aurioGlow
+import com.samhith.aurio.ui.theme.ClaySheet
 import com.samhith.aurio.ui.theme.ClayBackground
 import com.samhith.aurio.ui.theme.ClayLabel
 import com.samhith.aurio.ui.theme.ClayPrimary
@@ -73,13 +74,12 @@ fun SleepTimerDialog(
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            ClaySurface,
-                            ClayBackground
+                            ClaySheet,
+                            ClaySheet
                         )
                     )
                 )
                 .border(1.2.dp, ClayInset, RoundedCornerShape(24.dp))
-                .aurioGlow(ClayPrimary, alpha = 0.25f, blurRadius = 24.dp)
                 .padding(20.dp)
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {

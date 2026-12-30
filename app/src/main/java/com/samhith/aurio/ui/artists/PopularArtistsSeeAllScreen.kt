@@ -1,6 +1,5 @@
 package com.samhith.aurio.ui.artists
 
-import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -69,6 +68,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import com.samhith.aurio.ui.components.rememberAssetImage
 import com.samhith.aurio.data.library.LibraryRepository
 import com.samhith.aurio.data.music.MusicRepository
 import com.samhith.aurio.data.player.AudioPlayerManager
@@ -168,15 +168,7 @@ fun PopularArtistsSeeAllScreen(
     }
 
     // Load Header Asset: Home_Screen_Banner.png
-    val bannerBitmap: ImageBitmap? = remember {
-        try {
-            context.assets.open("Home_Screen_Banner.png").use { inputStream ->
-                BitmapFactory.decodeStream(inputStream)?.asImageBitmap()
-            }
-        } catch (_: Exception) {
-            null
-        }
-    }
+    val bannerBitmap: ImageBitmap? = rememberAssetImage("Home_Screen_Banner.webp")
 
     // Filter artists based on category & search query
     val displayArtists = remember(allArtists, searchQuery, selectedCategory) {
@@ -214,7 +206,7 @@ fun PopularArtistsSeeAllScreen(
             .background(ClayBackground)
     ) {
         LazyColumn(
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 160.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 196.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier
                 .fillMaxSize()
@@ -682,7 +674,7 @@ private fun PopularArtistRankedCard(
                 Spacer(modifier = Modifier.height(4.dp))
 
                 // Monthly Listeners Badge
-                Row(
+                if (artist.monthlyListeners.isNotBlank()) Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
@@ -693,7 +685,7 @@ private fun PopularArtistRankedCard(
                         modifier = Modifier.size(11.dp)
                     )
                     Text(
-                        text = "${artist.monthlyListeners} monthly listeners",
+                        text = artist.monthlyListeners,
                         color = ClaySecondaryLabel,
                         fontSize = 10.5.sp,
                         fontFamily = FontFamily.SansSerif

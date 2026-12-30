@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.samhith.aurio.ui.theme.ClaySheet
 import com.samhith.aurio.ui.theme.ClayLabel
 import com.samhith.aurio.ui.theme.ClaySecondaryLabel
 import com.samhith.aurio.ui.theme.ClayPrimary
@@ -67,7 +68,7 @@ fun SpotifyImportDialog(
             modifier = Modifier
                 .fillMaxWidth(0.9f)
                 .clip(RoundedCornerShape(24.dp))
-                .background(ClaySurface)
+                .background(ClaySheet)
                 .border(1.dp, ClayPrimary.copy(alpha = 0.3f), RoundedCornerShape(24.dp))
                 .padding(24.dp)
         ) {

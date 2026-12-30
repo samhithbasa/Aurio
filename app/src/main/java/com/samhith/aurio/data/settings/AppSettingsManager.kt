@@ -14,12 +14,12 @@ class AppSettingsManager private constructor(private val context: Context) {
         context.getSharedPreferences("aurio_app_settings", Context.MODE_PRIVATE)
 
     private val _streamingQuality = MutableStateFlow(
-        prefs.getString("streaming_quality", "Lossless (320 kbps)") ?: "Lossless (320 kbps)"
+        qualityLabel(prefs.getString("streaming_quality", null))
     )
     val streamingQuality: StateFlow<String> = _streamingQuality.asStateFlow()
 
     private val _downloadQuality = MutableStateFlow(
-        prefs.getString("download_quality", "High (320 kbps)") ?: "High (320 kbps)"
+        qualityLabel(prefs.getString("download_quality", null))
     )
     val downloadQuality: StateFlow<String> = _downloadQuality.asStateFlow()
 
@@ -28,20 +28,32 @@ class AppSettingsManager private constructor(private val context: Context) {
     )
     val isWifiOnlyStreaming: StateFlow<Boolean> = _isWifiOnlyStreaming.asStateFlow()
 
-    private val _equalizerPreset = MutableStateFlow(
-        prefs.getString("equalizer_preset", "Aurio Dynamic Bass") ?: "Aurio Dynamic Bass"
-    )
-    val equalizerPreset: StateFlow<String> = _equalizerPreset.asStateFlow()
-
     private val _crossfadeSeconds = MutableStateFlow(
         prefs.getInt("crossfade_seconds", 3)
     )
     val crossfadeSeconds: StateFlow<Int> = _crossfadeSeconds.asStateFlow()
 
-    private val _isBeatHapticsEnabled = MutableStateFlow(
-        prefs.getBoolean("beat_haptics_enabled", true)
-    )
-    val isBeatHapticsEnabled: StateFlow<Boolean> = _isBeatHapticsEnabled.asStateFlow()
+    val streamingKbps: Int get() = kbpsOf(_streamingQuality.value)
+    val downloadKbps: Int get() = kbpsOf(_downloadQuality.value)
+
+    /** The same switch as in the player's Haptics window. */
+    val isBeatHapticsEnabled: StateFlow<Boolean> = MusicHapticsManager.getInstance(context).isEnabled
+
+    private val _allowSongRequests = MutableStateFlow(prefs.getBoolean("allow_song_requests", true))
+    val allowSongRequests: StateFlow<Boolean> = _allowSongRequests.asStateFlow()
+
+    fun setAllowSongRequests(allowed: Boolean) {
+        prefs.edit().putBoolean("allow_song_requests", allowed).apply()
+        _allowSongRequests.value = allowed
+    }
+
+    private val _isFloatingPlayerEnabled = MutableStateFlow(prefs.getBoolean("floating_player", false))
+    val isFloatingPlayerEnabled: StateFlow<Boolean> = _isFloatingPlayerEnabled.asStateFlow()
+
+    fun setFloatingPlayerEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("floating_player", enabled).apply()
+        _isFloatingPlayerEnabled.value = enabled
+    }
 
     private val _isHeyMeloEnabled = MutableStateFlow(
         prefs.getBoolean("hey_melo_enabled", false)
@@ -88,19 +100,12 @@ class AppSettingsManager private constructor(private val context: Context) {
         _isWifiOnlyStreaming.value = enabled
     }
 
-    fun setEqualizerPreset(preset: String) {
-        prefs.edit().putString("equalizer_preset", preset).apply()
-        _equalizerPreset.value = preset
-    }
-
     fun setCrossfadeSeconds(seconds: Int) {
         prefs.edit().putInt("crossfade_seconds", seconds).apply()
         _crossfadeSeconds.value = seconds
     }
 
     fun setBeatHapticsEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean("beat_haptics_enabled", enabled).apply()
-        _isBeatHapticsEnabled.value = enabled
         MusicHapticsManager.getInstance(context).setEnabled(enabled)
     }
 
@@ -165,6 +170,17 @@ class AppSettingsManager private constructor(private val context: Context) {
     }
 
     companion object {
+        val QUALITIES = listOf("Best (320 kbps)", "Normal (160 kbps)", "Data Saver (96 kbps)")
+
+        private fun kbpsOf(label: String): Int = label.filter(Char::isDigit).toIntOrNull() ?: 320
+
+        /** Turns a choice saved by an older version into the nearest one that exists. */
+        private fun qualityLabel(saved: String?): String = when (saved?.let(::kbpsOf) ?: 320) {
+            in 0..100 -> QUALITIES[2]
+            in 101..200 -> QUALITIES[1]
+            else -> QUALITIES[0]
+        }
+
         @Volatile
         private var INSTANCE: AppSettingsManager? = null
 

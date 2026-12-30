@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.samhith.aurio.data.player.SpatialAudioManager
 import com.samhith.aurio.data.player.SpatialMode
+import com.samhith.aurio.ui.theme.ClaySheet
 import com.samhith.aurio.ui.theme.ClayPrimary
 import com.samhith.aurio.ui.theme.ClayInset
 import com.samhith.aurio.ui.theme.ClayLabel
@@ -69,7 +70,7 @@ fun SpatialAudioDialog(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = ClaySurface,
+        containerColor = ClaySheet,
         dragHandle = {
             Box(
                 modifier = Modifier

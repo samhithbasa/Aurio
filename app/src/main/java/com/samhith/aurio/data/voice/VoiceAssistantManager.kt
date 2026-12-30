@@ -82,14 +82,12 @@ class VoiceAssistantManager private constructor(private val context: Context) : 
             tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) {}
                 override fun onDone(utteranceId: String?) {
-                    mainHandler.post {
-                        finishInteraction(delayMs = 250L)
-                    }
+                    if (utteranceId?.startsWith("preview") == true) return
+                    mainHandler.post { finishInteraction(delayMs = 250L) }
                 }
                 override fun onError(utteranceId: String?) {
-                    mainHandler.post {
-                        finishInteraction(delayMs = 250L)
-                    }
+                    if (utteranceId?.startsWith("preview") == true) return
+                    mainHandler.post { finishInteraction(delayMs = 250L) }
                 }
             })
             Log.i(TAG, "TextToSpeech successfully initialized")
@@ -113,6 +111,7 @@ class VoiceAssistantManager private constructor(private val context: Context) : 
     }
 
     fun stopListening() {
+        interaction++
         wakeWordEngine.stop()
         cancelCommandRecognition()
         _phase.value = AssistantPhase.IDLE
@@ -123,6 +122,7 @@ class VoiceAssistantManager private constructor(private val context: Context) : 
         if (_phase.value != AssistantPhase.IDLE) return
 
         Log.i(TAG, "Hey Melo detected! Ducking audio and listening for speech command...")
+        interaction++
         _phase.value = AssistantPhase.LISTENING
         _statusText.value = "Listening..."
 
@@ -204,12 +204,13 @@ class VoiceAssistantManager private constructor(private val context: Context) : 
             recognizer.startListening(intent)
 
             // Auto-timeout if no speech within 5 seconds
+            val mine = interaction
             mainHandler.postDelayed({
-                if (isListeningForCommand && _phase.value == AssistantPhase.LISTENING) {
+                if (mine == interaction && _phase.value == AssistantPhase.LISTENING) {
                     Log.d(TAG, "Command listen timed out")
                     finishInteraction(delayMs = 200L)
                 }
-            }, 5000L)
+            }, 8000L)
 
         } catch (e: Exception) {
             Log.e(TAG, "Error starting SpeechRecognizer", e)
@@ -217,190 +218,81 @@ class VoiceAssistantManager private constructor(private val context: Context) : 
         }
     }
 
-    private fun checkInstantCommand(text: String): Boolean {
-        val lower = text.lowercase().trim()
-        if (lower == "pause" || lower == "stop" || lower == "hold on") {
+    /** The shortest commands act at once, without waiting for the end of the sentence. */
+    private fun checkInstantCommand(text: String) {
+        if (!isListeningForCommand) return
+        if (text.lowercase().trim() in setOf("pause", "stop", "next", "skip")) {
             cancelCommandRecognition()
-            _statusText.value = "Paused"
-            executeVoiceResponse("Paused") { playerManager.pause() }
-            return true
-        } else if (lower == "next" || lower == "skip") {
-            cancelCommandRecognition()
-            _statusText.value = "Skipping"
-            executeVoiceResponse("Skipping") { playerManager.playNext() }
-            return true
+            handleCommand(text)
         }
-        return false
+    }
+
+    private fun reply(text: String, spoken: String = text, action: () -> Unit = {}) {
+        _statusText.value = text
+        executeVoiceResponse(spoken, action)
     }
 
     private fun handleCommand(rawText: String) {
-        val text = rawText.lowercase().trim()
+        isListeningForCommand = false
         _phase.value = AssistantPhase.THINKING
-
-        if (text.isBlank()) {
-            _statusText.value = "No speech detected"
-            finishInteraction(delayMs = 400L)
+        if (rawText.isBlank()) {
+            _statusText.value = "I didn't hear anything"
+            finishInteraction(delayMs = 700L)
             return
         }
-
-        // 1. "play [X song / artist / genre]" vs bare resume
-        if (text.startsWith("play") || text.contains("play ") || text.startsWith("listen to")) {
-            val query = text
-                .removePrefix("can you play")
-                .removePrefix("please play")
-                .removePrefix("play a")
-                .removePrefix("play the")
-                .removePrefix("play")
-                .removePrefix("listen to")
-                .trim()
-                .removePrefix("song")
-                .removePrefix("track")
-                .removePrefix("music")
-                .trim()
-
-            if (query.isBlank() || query in listOf("song", "music", "track", "audio", "it", "again")) {
-                // User just said "play" or "play music" -> resume current track
-                _statusText.value = "Resuming playback"
-                executeVoiceResponse("Resuming playback") {
-                    playerManager.resume()
-                }
-            } else {
-                // User specified a song or artist!
-                _statusText.value = "Searching \"$query\"..."
-                scope.launch {
-                    try {
-                        val searchResults = musicRepository.search(query)
-                        val songToPlay = searchResults.firstOrNull() ?: musicRepository.popularTracks.value.firstOrNull {
-                            it.title.contains(query, ignoreCase = true) || it.artist.contains(query, ignoreCase = true)
-                        }
-
-                        if (songToPlay != null) {
-                            _statusText.value = "Playing ${songToPlay.title}"
-                            executeVoiceResponse("Playing ${songToPlay.title}") {
-                                playerManager.playSong(songToPlay, source = "Hey Melo Voice")
-                            }
-                        } else {
-                            _statusText.value = "Couldn't find \"$query\""
-                            executeVoiceResponse("I couldn't find $query") {}
-                        }
-                    } catch (e: Exception) {
-                        Log.e(TAG, "Error searching for voice song", e)
-                        _statusText.value = "Search error"
-                        executeVoiceResponse("Unable to find that song") {}
-                    }
-                }
-            }
-            return
-        }
-
-        // 2. Pause / Stop
-        if (text.contains("pause") || text.contains("stop") || text.contains("hold on")) {
-            _statusText.value = "Paused"
-            executeVoiceResponse("Paused") { playerManager.pause() }
-            return
-        }
-
-        // 3. Resume / Unpause
-        if (text.contains("resume") || text.contains("unpause") || text.contains("continue")) {
-            _statusText.value = "Resuming playback"
-            executeVoiceResponse("Resuming playback") { playerManager.resume() }
-            return
-        }
-
-        // 4. Next / Skip
-        if (text.contains("next") || text.contains("skip")) {
-            _statusText.value = "Skipping"
-            executeVoiceResponse("Skipping") { playerManager.playNext() }
-            return
-        }
-
-        // 5. Previous / Back
-        if (text.contains("previous") || text.contains("back") || text.contains("last song")) {
-            _statusText.value = "Previous track"
-            executeVoiceResponse("Playing previous") { playerManager.playPrevious(forcePreviousTrack = true) }
-            return
-        }
-
-        // 6. Replay / Start over
-        if (text.contains("replay") || text.contains("start over") || text.contains("from the beginning") || text.contains("restart")) {
-            _statusText.value = "Restarting song"
-            executeVoiceResponse("Starting over") {
+        val steers = { playerManager.isFollowingHost.value }
+        when (val command = VoiceCommand.parse(rawText)) {
+            is VoiceCommand.Play -> if (steers()) reply("The host chooses the music in this room") else playByName(command.query)
+            VoiceCommand.Resume -> reply("Resuming") { playerManager.resume() }
+            VoiceCommand.Pause -> reply("Paused") { playerManager.pause() }
+            VoiceCommand.Next -> reply("Next song") { playerManager.playNext() }
+            VoiceCommand.Previous -> reply("Previous song") { playerManager.playPrevious(forcePreviousTrack = true) }
+            VoiceCommand.Restart -> reply("Starting over") {
                 playerManager.seekTo(0L)
                 playerManager.resume()
             }
-            return
-        }
-
-        // 7. Shuffle
-        if (text.contains("shuffle") || text.contains("mix")) {
-            playerManager.toggleShuffle()
-            val isShuffled = playerManager.isShuffleEnabled.value
-            val msg = if (isShuffled) "Shuffle turned on" else "Shuffle turned off"
-            _statusText.value = msg
-            executeVoiceResponse(msg) {}
-            return
-        }
-
-        // 8. Specific Volume percentage ("volume 50 percent", "set volume to 80")
-        val volumeMatch = Regex("""(?:set )?volume (?:to )?(\d{1,3})""").find(text)
-        if (volumeMatch != null) {
-            val percent = volumeMatch.groupValues[1].toIntOrNull()?.coerceIn(0, 100) ?: 50
-            val volFloat = percent / 100f
-            _statusText.value = "Volume $percent%"
-            executeVoiceResponse("Volume $percent percent") {
-                playerManager.setVolume(volFloat)
+            is VoiceCommand.Shuffle -> {
+                if (command.on == null || command.on != playerManager.isShuffleEnabled.value) playerManager.toggleShuffle()
+                reply(if (playerManager.isShuffleEnabled.value) "Shuffle is on" else "Shuffle is off")
             }
-            return
-        }
-
-        // 9. Volume Up / Down
-        if (text.contains("volume up") || text.contains("louder") || text.contains("increase volume")) {
-            val current = playerManager.getVolume()
-            val nextVol = (current + 0.15f).coerceAtMost(1f)
-            playerManager.setVolume(nextVol)
-            _statusText.value = "Volume up"
-            executeVoiceResponse("Volume up") {}
-            return
-        }
-        if (text.contains("volume down") || text.contains("quieter") || text.contains("lower volume") || text.contains("decrease volume")) {
-            val current = playerManager.getVolume()
-            val nextVol = (current - 0.15f).coerceAtLeast(0.05f)
-            playerManager.setVolume(nextVol)
-            _statusText.value = "Volume down"
-            executeVoiceResponse("Volume down") {}
-            return
-        }
-
-        // 10. Like / Favorite
-        if (text.contains("like") || text.contains("favorite") || text.contains("heart") || text.contains("love this")) {
-            val current = playerManager.currentSong.value
-            if (current != null) {
-                playerManager.toggleLikeSong(current)
-                _statusText.value = "Added to Favorites"
-                executeVoiceResponse("Added to your favorites") {}
-            } else {
-                executeVoiceResponse("No song currently playing") {}
+            is VoiceCommand.Volume -> reply("Volume ${command.percent}%", "Volume ${command.percent} percent") {
+                playerManager.setVolume(command.percent / 100f)
             }
-            return
-        }
-
-        // 11. "What song is this" / "What's playing"
-        if (text.contains("what song") || text.contains("who is this") || text.contains("what's playing") || text.contains("current song")) {
-            val current = playerManager.currentSong.value
-            if (current != null) {
-                val reply = "This is ${current.title} by ${current.artist}"
-                _statusText.value = reply
-                executeVoiceResponse(reply) {}
-            } else {
-                executeVoiceResponse("No song is currently playing") {}
+            is VoiceCommand.VolumeStep -> reply(if (command.up) "Volume up" else "Volume down") {
+                playerManager.setVolume((playerManager.getVolume() + if (command.up) 0.2f else -0.2f).coerceIn(0.05f, 1f))
             }
-            return
+            is VoiceCommand.Like -> {
+                val song = playerManager.currentSong.value
+                if (song == null) reply("No song is playing") else {
+                    if (command.liked != (song.id in playerManager.likedSongIds.value)) playerManager.toggleLikeSong(song)
+                    reply(if (command.liked) "Added to your liked songs" else "Removed from your liked songs")
+                }
+            }
+            VoiceCommand.WhatSong -> playerManager.currentSong.value.let {
+                reply(if (it == null) "No song is playing" else "This is ${it.title} by ${it.artist}")
+            }
+            null -> {
+                Log.d(TAG, "Command not recognized: $rawText")
+                reply("I heard \"$rawText\"", "Sorry, I don't know that command")
+            }
         }
+    }
 
-        // Fallback unrecognized
-        Log.d(TAG, "Command not recognized: $text")
-        _statusText.value = "Command not recognized"
-        executeVoiceResponse("Sorry, I didn't recognize that command") {}
+    private fun playByName(query: String) {
+        _statusText.value = "Searching \"$query\"..."
+        interaction++ // the search may take longer than the listening limit
+        val mine = interaction
+        scope.launch {
+            val song = try {
+                musicRepository.search(query).firstOrNull()
+            } catch (e: Exception) {
+                Log.e(TAG, "Voice search failed", e)
+                null
+            }
+            if (mine != interaction) return@launch
+            if (song != null) reply("Playing ${song.title}") { playerManager.playSong(song, source = "Hey Melo") }
+            else reply("I couldn't find $query")
+        }
     }
 
     private fun executeVoiceResponse(spokenText: String, action: () -> Unit) {
@@ -483,17 +375,20 @@ class VoiceAssistantManager private constructor(private val context: Context) : 
         activeTts.speak(greeting, TextToSpeech.QUEUE_FLUSH, null, "preview_${System.currentTimeMillis()}")
     }
 
+    /** Counts the conversations, so a late timer or voice callback cannot end the next one. */
+    private var interaction = 0
+
     private fun finishInteraction(delayMs: Long) {
+        val mine = interaction
         mainHandler.postDelayed({
+            if (mine != interaction || _phase.value == AssistantPhase.IDLE) return@postDelayed
+            interaction++
             cancelCommandRecognition()
             playerManager.restoreVolume()
             _phase.value = AssistantPhase.IDLE
             _voiceRms.value = 0f
             _statusText.value = "Listening..."
-
-            // Re-arm wake word engine for hands-free listening
-            wakeWordEngine.start()
-            Log.d(TAG, "Assistant cycle complete, wake engine re-armed")
+            if (settingsManager.isHeyMeloEnabled.value) wakeWordEngine.start()
         }, delayMs)
     }
 

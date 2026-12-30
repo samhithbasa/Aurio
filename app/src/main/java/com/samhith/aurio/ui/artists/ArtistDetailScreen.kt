@@ -155,7 +155,7 @@ fun ArtistDetailScreen(
             .background(ClayBackground)
     ) {
         LazyColumn(
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 160.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 196.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier
                 .fillMaxSize()
@@ -504,7 +504,7 @@ private fun ArtistDetailHeader(
                     fontSize = 12.sp
                 )
 
-                Row(
+                if (artist.monthlyListeners.isNotBlank()) Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
@@ -515,7 +515,7 @@ private fun ArtistDetailHeader(
                         modifier = Modifier.size(13.dp)
                     )
                     Text(
-                        text = "${artist.monthlyListeners} monthly listeners",
+                        text = artist.monthlyListeners,
                         color = ClaySecondaryLabel,
                         fontSize = 12.sp,
                         fontFamily = FontFamily.SansSerif

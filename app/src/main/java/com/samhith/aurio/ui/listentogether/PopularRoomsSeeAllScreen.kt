@@ -33,7 +33,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.samhith.aurio.data.player.AudioPlayerManager
-import com.samhith.aurio.data.room.MockRoomData
 import com.samhith.aurio.data.room.Room
 import com.samhith.aurio.data.room.RoomRepository
 import com.samhith.aurio.ui.components.CurvedBottomNavBar
@@ -51,6 +50,7 @@ fun PopularRoomsSeeAllScreen(
     onRoomClick: (Room) -> Unit,
     onHomeClick: () -> Unit,
     onLibraryClick: () -> Unit = {},
+    onProfileClick: () -> Unit = {},
     onOpenFullPlayer: () -> Unit
 ) {
     val context = LocalContext.current
@@ -65,11 +65,17 @@ fun PopularRoomsSeeAllScreen(
         if (durationMs > 0) playbackPositionMs.toFloat() / durationMs.toFloat() else 0f
     }
 
+    var message by remember { mutableStateOf("Looking for live rooms…") }
     var popularRooms by remember { mutableStateOf<List<Room>>(emptyList()) }
 
     LaunchedEffect(Unit) {
-        val list = roomRepository.getPublicRooms()
-        popularRooms = if (list.isNotEmpty()) list else MockRoomData.popularRooms
+        while (true) { // rooms open and close all the time
+            roomRepository.getPublicRooms().onSuccess {
+                popularRooms = it
+                message = "No public room is live right now.\nCreate one and invite your friends!"
+            }.onFailure { message = it.message.orEmpty() }
+            kotlinx.coroutines.delay(10_000)
+        }
     }
 
     Box(
@@ -81,7 +87,7 @@ fun PopularRoomsSeeAllScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .padding(bottom = 140.dp)
+                .padding(bottom = 196.dp)
                 .verticalScroll(rememberScrollState())
         ) {
             // Header
@@ -110,6 +116,8 @@ fun PopularRoomsSeeAllScreen(
             }
 
             Spacer(modifier = Modifier.height(8.dp))
+
+            if (popularRooms.isEmpty()) RoomsMessage(message)
 
             // All rooms
             popularRooms.forEach { room ->
@@ -149,6 +157,7 @@ fun PopularRoomsSeeAllScreen(
                     when (tab) {
                         HomeTab.HOME -> onHomeClick()
                         HomeTab.LIBRARY -> onLibraryClick()
+                        HomeTab.PROFILE -> onProfileClick()
                         else -> {}
                     }
                 }

@@ -5,12 +5,19 @@ import android.os.Environment
 import android.util.Log
 import com.samhith.aurio.data.music.MusicRepository
 import com.samhith.aurio.data.music.SongItem
+import com.samhith.aurio.data.network.NetworkMonitor
+import com.samhith.aurio.data.settings.AppSettingsManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -53,8 +60,10 @@ class DownloadManager private constructor() {
 
     private val TAG = "DownloadManager"
     private var appContext: Context? = null
-    private val scope = CoroutineScope(Dispatchers.IO + Job())
-    private val activeJobs = mutableMapOf<String, Job>()
+    private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    private val activeJobs = java.util.concurrent.ConcurrentHashMap<String, Job>()
+
+    private val activeCalls = java.util.concurrent.ConcurrentHashMap<String, okhttp3.Call>()
 
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
@@ -112,6 +121,7 @@ class DownloadManager private constructor() {
 
         // Cancel any existing download for this song
         activeJobs[song.id]?.cancel()
+        activeCalls.remove(song.id)?.cancel()
 
         // Set initial enqueued state
         updateState(song.id, DownloadState(
@@ -120,138 +130,90 @@ class DownloadManager private constructor() {
             song = song
         ))
 
-        val job = scope.launch {
+        activeJobs[song.id] = scope.launch {
+            val part = File(getDownloadsDir(), "${song.id}.part")
             try {
-                // Resolve stream URL if not available
-                var downloadSong = song
-                if (downloadSong.streamUrl.isNullOrBlank()) {
-                    updateState(song.id, DownloadState(
-                        songId = song.id,
-                        progress = 0f,
-                        status = DownloadStatus.DOWNLOADING,
-                        song = song
-                    ))
-                    val repository = MusicRepository.getInstance()
-                    downloadSong = repository.resolveStreamUrl(song)
-                }
-
-                val streamUrl = downloadSong.streamUrl
-                if (streamUrl.isNullOrBlank()) {
-                    updateState(song.id, DownloadState(
-                        songId = song.id,
-                        status = DownloadStatus.FAILED,
-                        song = song
-                    ))
-                    Log.e(TAG, "Cannot download '${song.title}': no stream URL")
+                val settings = AppSettingsManager.getInstance(appContext!!)
+                if (settings.isWifiOnlyStreaming.value && NetworkMonitor.getInstance(appContext!!).isOnMobileData()) {
+                    fail(song, "Wi-Fi only is on, so this song was not downloaded")
                     return@launch
                 }
-
-                // Start downloading
-                updateState(song.id, DownloadState(
-                    songId = song.id,
-                    progress = 0f,
-                    status = DownloadStatus.DOWNLOADING,
-                    song = song
-                ))
-
-                val outputFile = getDownloadFile(song.id)
-                val success = downloadFile(streamUrl, outputFile, song.id, song)
-
-                if (success) {
-                    val localPath = outputFile.absolutePath
-                    updateState(song.id, DownloadState(
-                        songId = song.id,
-                        progress = 1f,
-                        status = DownloadStatus.COMPLETED,
-                        localPath = localPath,
-                        song = song
-                    ))
-
-                    // Add to downloaded songs list
-                    val current = _downloadedSongs.value.toMutableList()
-                    if (current.none { it.id == song.id }) {
-                        current.add(0, song)
-                        _downloadedSongs.value = current
+                updateState(song.id, DownloadState(songId = song.id, status = DownloadStatus.DOWNLOADING, song = song))
+                val repository = MusicRepository.getInstance()
+                val best = settings.downloadKbps
+                var saved = false
+                // An old link or a missing quality gets one more try before giving up
+                for (kbps in listOf(best, minOf(best, 160))) {
+                    val url = repository.resolveStreamUrl(song, kbps).streamUrl
+                    if (!url.isNullOrBlank() && fetch(url, part, song)) {
+                        saved = true
+                        break
                     }
-                    persistDownloadedSongs()
-                    Log.d(TAG, "Successfully downloaded '${song.title}' to $localPath")
-                } else {
-                    updateState(song.id, DownloadState(
-                        songId = song.id,
-                        status = DownloadStatus.FAILED,
-                        song = song
-                    ))
-                    // Clean up partial file
-                    outputFile.delete()
+                    repository.forgetStreamUrl(song.id)
                 }
+                ensureActive()
+                val finished = getDownloadFile(song.id)
+                if (!saved || !(part.renameTo(finished) || part.copyTo(finished, overwrite = true).exists())) {
+                    fail(song, "'${song.title}' could not be downloaded. Please try again.")
+                    return@launch
+                }
+                _downloadedSongs.update { list -> listOf(song) + list.filter { it.id != song.id } }
+                updateState(song.id, DownloadState(song.id, 1f, DownloadStatus.COMPLETED, finished.absolutePath, song))
+                persistDownloadedSongs()
+                Log.d(TAG, "Downloaded '${song.title}'")
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Download error for '${song.title}': ${e.message}")
-                updateState(song.id, DownloadState(
-                    songId = song.id,
-                    status = DownloadStatus.FAILED,
-                    song = song
-                ))
+                fail(song, "'${song.title}' could not be downloaded. Please check your internet.")
+            } finally {
+                part.delete()
             }
         }
-
-        activeJobs[song.id] = job
     }
 
-    /**
-     * Downloads a file from URL to the output file, emitting progress updates.
-     */
-    private fun downloadFile(url: String, outputFile: File, songId: String, song: SongItem): Boolean {
-        val request = Request.Builder()
-            .url(url)
-            .build()
-
-        val response = httpClient.newCall(request).execute()
-
-        if (!response.isSuccessful) {
-            response.close()
-            return false
+    private suspend fun fail(song: SongItem, message: String) {
+        updateState(song.id, DownloadState(songId = song.id, status = DownloadStatus.FAILED, song = song))
+        withContext(Dispatchers.Main) {
+            android.widget.Toast.makeText(appContext, message, android.widget.Toast.LENGTH_LONG).show()
         }
+    }
 
-        val body = response.body ?: run {
-            response.close()
-            return false
-        }
-
-        val contentLength = body.contentLength()
-        val inputStream = body.byteStream()
-        val outputStream = FileOutputStream(outputFile)
-
+    /** Saves [url] into [part]. True only when every byte the server promised has arrived. */
+    private suspend fun fetch(url: String, part: File, song: SongItem): Boolean {
+        val call = httpClient.newCall(Request.Builder().url(url).build())
+        activeCalls[song.id] = call
         try {
-            val buffer = ByteArray(8192)
-            var bytesRead: Int
-            var totalBytesRead = 0L
-
-            while (inputStream.read(buffer).also { bytesRead = it } != -1) {
-                outputStream.write(buffer, 0, bytesRead)
-                totalBytesRead += bytesRead
-
-                // Emit progress
-                val progress = if (contentLength > 0) {
-                    (totalBytesRead.toFloat() / contentLength.toFloat()).coerceIn(0f, 1f)
-                } else {
-                    // If content length unknown, use indeterminate progress
-                    0.5f
+            call.execute().use { response ->
+                val body = response.body
+                if (!response.isSuccessful || body == null) return false
+                val total = body.contentLength()
+                var done = 0L
+                var shown = 0
+                body.byteStream().use { input ->
+                    FileOutputStream(part).use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            output.write(buffer, 0, n)
+                            done += n
+                            val percent = if (total > 0) (done * 100 / total).toInt() else 50
+                            if (percent != shown) {
+                                shown = percent
+                                updateState(song.id, DownloadState(song.id, percent / 100f, DownloadStatus.DOWNLOADING, song = song))
+                            }
+                        }
+                    }
                 }
-
-                updateState(songId, DownloadState(
-                    songId = songId,
-                    progress = progress,
-                    status = DownloadStatus.DOWNLOADING,
-                    song = song
-                ))
+                return done > 0 && (total <= 0 || done == total)
             }
-
-            outputStream.flush()
-            return true
+        } catch (e: java.io.IOException) {
+            currentCoroutineContext().ensureActive() // a cancelled download is not a failed one
+            Log.w(TAG, "Download interrupted: ${e.message}")
+            return false
         } finally {
-            inputStream.close()
-            outputStream.close()
-            response.close()
+            activeCalls.remove(song.id, call)
         }
     }
 
@@ -260,12 +222,9 @@ class DownloadManager private constructor() {
      */
     fun cancelDownload(songId: String) {
         activeJobs[songId]?.cancel()
+        activeCalls.remove(songId)?.cancel()
         activeJobs.remove(songId)
-        val states = _downloadStates.value.toMutableMap()
-        states.remove(songId)
-        _downloadStates.value = states
-        // Clean up partial file
-        getDownloadFile(songId).delete()
+        _downloadStates.update { it - songId }
     }
 
     /**
@@ -273,14 +232,9 @@ class DownloadManager private constructor() {
      */
     fun removeDownload(songId: String) {
         getDownloadFile(songId).delete()
-        val current = _downloadedSongs.value.toMutableList()
-        current.removeAll { it.id == songId }
-        _downloadedSongs.value = current
+        _downloadedSongs.update { list -> list.filter { it.id != songId } }
         persistDownloadedSongs()
-
-        val states = _downloadStates.value.toMutableMap()
-        states.remove(songId)
-        _downloadStates.value = states
+        _downloadStates.update { it - songId }
 
         Log.d(TAG, "Removed download for song ID: $songId")
     }
@@ -288,15 +242,13 @@ class DownloadManager private constructor() {
     /**
      * Checks if a song is already downloaded and available offline.
      */
-    fun isDownloaded(songId: String): Boolean {
-        val file = getDownloadFile(songId)
-        return file.exists() && file.length() > 0
-    }
+    fun isDownloaded(songId: String): Boolean = getDownloadedFilePath(songId) != null
 
     /**
      * Gets the local file path for a downloaded song, or null if not downloaded.
      */
     fun getDownloadedFilePath(songId: String): String? {
+        if (_downloadedSongs.value.none { it.id == songId }) return null // unfinished files do not count
         val file = getDownloadFile(songId)
         return if (file.exists() && file.length() > 0) file.absolutePath else null
     }
@@ -405,9 +357,7 @@ class DownloadManager private constructor() {
     // ═══════════════════════════════════════════════════════════════
 
     private fun updateState(songId: String, state: DownloadState) {
-        val states = _downloadStates.value.toMutableMap()
-        states[songId] = state
-        _downloadStates.value = states
+        _downloadStates.update { it + (songId to state) }
     }
 
     // ═══════════════════════════════════════════════════════════════

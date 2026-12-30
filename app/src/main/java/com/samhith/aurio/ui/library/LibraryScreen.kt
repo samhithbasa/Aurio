@@ -145,7 +145,7 @@ fun LibraryScreen(
                 .fillMaxSize()
                 .verticalScroll(scrollState)
                 .statusBarsPadding()
-                .padding(bottom = 160.dp)
+                .padding(bottom = 196.dp)
         ) {
             // ═══ Header ═══════════════════════════════════════════
             Row(

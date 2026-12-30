@@ -59,6 +59,7 @@ import com.samhith.aurio.data.download.DownloadManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.samhith.aurio.ui.theme.ClaySheet
 import com.samhith.aurio.ui.theme.ClayLabel
 import com.samhith.aurio.ui.theme.ClaySecondaryLabel
 import com.samhith.aurio.ui.theme.ClayPrimary
@@ -124,7 +125,7 @@ fun ImportOwnSongDialog(
             modifier = Modifier
                 .fillMaxWidth(0.95f)
                 .clip(RoundedCornerShape(24.dp))
-                .background(ClaySurface)
+                .background(ClaySheet)
                 .border(1.2.dp, ClayInset, RoundedCornerShape(24.dp))
                 .padding(20.dp)
         ) {

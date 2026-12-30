@@ -37,11 +37,11 @@ class SpatialAudioManager private constructor(private val context: Context) {
     val mode: StateFlow<SpatialMode> = _mode.asStateFlow()
 
     /** Seconds per full orbit. Lower is faster and more obvious. */
-    private val _rotationSeconds = MutableStateFlow(prefs.getFloat(PREF_ROTATION, 12f))
+    private val _rotationSeconds = MutableStateFlow(prefs.getFloat(PREF_ROTATION, 9f))
     val rotationSeconds: StateFlow<Float> = _rotationSeconds.asStateFlow()
 
     /** 0..1: how far the sound swings and how much room is added around it. */
-    private val _intensity = MutableStateFlow(prefs.getFloat(PREF_INTENSITY, 0.85f))
+    private val _intensity = MutableStateFlow(prefs.getFloat(PREF_INTENSITY, 0.9f))
     val intensity: StateFlow<Float> = _intensity.asStateFlow()
 
     val isEnabled: Boolean
@@ -65,6 +65,14 @@ class SpatialAudioManager private constructor(private val context: Context) {
     /** When the processor last detected a beat, for the player's pulse. */
     @Volatile
     var lastBeatAtNanos: Long = 0L
+
+    /** How sound from every direction reaches two ears (MIT KEMAR data, see spatial_engine.h). */
+    fun earMeasurements(): ShortArray? = runCatching {
+        val bytes = context.assets.open("hrir.bin").use { it.readBytes() }
+        ShortArray(bytes.size / 2).also {
+            java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(it)
+        }
+    }.getOrNull()
 
     fun setMode(mode: SpatialMode) {
         _mode.value = mode
@@ -93,6 +101,8 @@ class SpatialAudioManager private constructor(private val context: Context) {
                 AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
                 AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
                 AudioDeviceInfo.TYPE_USB_HEADSET,
+                AudioDeviceInfo.TYPE_USB_DEVICE,
+                AudioDeviceInfo.TYPE_BLE_HEADSET,
                 AudioDeviceInfo.TYPE_HEARING_AID -> true
 
                 else -> false

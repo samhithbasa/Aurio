@@ -3,6 +3,7 @@ package com.samhith.aurio.data.music
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
+import com.samhith.aurio.data.settings.AppSettingsManager
 import com.samhith.aurio.ui.artists.ArtistDetailItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,6 +23,7 @@ class MusicRepository private constructor(
 
     private val TAG = "MusicRepository"
     private var prefs: SharedPreferences? = null
+    private var appContext: Context? = null
 
     // Preloaded high-fidelity popular tracks with verified artwork & encrypted stream URLs
     private val defaultPopularTracks = listOf(
@@ -102,10 +104,12 @@ class MusicRepository private constructor(
     private val _popularTracks = MutableStateFlow<List<SongItem>>(emptyList())
     val popularTracks: StateFlow<List<SongItem>> = _popularTracks.asStateFlow()
 
-    private val streamCache = mutableMapOf<String, Pair<String, Long>>() // songId -> (url, timestamp)
+    private val withoutBestQuality = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val streamCache = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Long>>() // songId -> (url, timestamp)
 
     fun initialize(context: Context) {
         if (prefs == null) {
+            appContext = context.applicationContext
             prefs = context.applicationContext.getSharedPreferences("aurio_music_prefs", Context.MODE_PRIVATE)
             loadSavedRecentlyPlayed()
             loadStreamCache()
@@ -622,6 +626,10 @@ class MusicRepository private constructor(
         client.searchPlaylists(query)
     }
 
+    /** The songs of a playlist or album found in search. Otherwise, songs that match its name. */
+    suspend fun getPlaylistSongs(playlist: PlaylistItem): List<SongItem> =
+        client.getPlaylistSongs(playlist).ifEmpty { search(playlist.title) }
+
     suspend fun searchVideos(query: String): List<SongItem> = withContext(Dispatchers.IO) {
         client.searchVideos(query)
     }
@@ -710,10 +718,30 @@ class MusicRepository private constructor(
         collected
     }
 
+    /** Drops a remembered link that no longer works. */
+    fun forgetStreamUrl(songId: String) {
+        withoutBestQuality.add(songId)
+        streamCache.remove(songId)
+        saveStreamCache()
+    }
+
     /**
      * Resolves direct audio stream URL with in-memory caching.
      */
-    suspend fun resolveStreamUrl(song: SongItem): SongItem = withContext(Dispatchers.IO) {
+    /**
+     * Finds the address of a song in the quality chosen in Settings (or [kbps]).
+     * Some songs do not exist in 320, so after a failure the next try uses 160.
+     */
+    suspend fun resolveStreamUrl(song: SongItem, kbps: Int? = null): SongItem {
+        val wanted = kbps ?: appContext?.let { AppSettingsManager.getInstance(it).streamingKbps } ?: 320
+        val best = if (song.id in withoutBestQuality) minOf(wanted, 160) else wanted
+        val found = findStreamUrl(song)
+        val url = found.streamUrl
+        if (url == null || !url.startsWith("http")) return found
+        return found.copy(streamUrl = url.replace(Regex("_(96|160|320)\\.mp4"), "_$best.mp4"))
+    }
+
+    private suspend fun findStreamUrl(song: SongItem): SongItem = withContext(Dispatchers.IO) {
         if (!song.streamUrl.isNullOrBlank()) return@withContext song
 
         // Check if encryptedMediaUrl is present -> decrypt directly

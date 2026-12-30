@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import com.samhith.aurio.ui.theme.ClaySheet
 import com.samhith.aurio.data.auth.AuthRepository
 import com.samhith.aurio.data.auth.UserAccount
 import com.samhith.aurio.data.download.DownloadManager
@@ -166,7 +167,7 @@ fun ProfileScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding(),
-            contentPadding = PaddingValues(bottom = 140.dp)
+            contentPadding = PaddingValues(bottom = 196.dp)
         ) {
             // ─── 1. TOP HEADER ──────────────────────────────────────────
             item {
@@ -430,7 +431,7 @@ fun ProfileScreen(
                     ProfileMenuRow(
                         icon = Icons.Default.Notifications,
                         title = "Notifications & Features",
-                        subtitle = "Music updates, new features vs other music apps",
+                        subtitle = "Music updates, what Aurio can do",
                         onClick = { showAppFeaturesDialog = true }
                     )
 
@@ -599,7 +600,7 @@ fun ProfileScreen(
         if (showLogoutConfirmDialog) {
             AlertDialog(
                 onDismissRequest = { showLogoutConfirmDialog = false },
-                containerColor = ClayCard,
+                containerColor = ClaySheet,
                 title = {
                     Text(
                         text = "Log Out of Aurio?",

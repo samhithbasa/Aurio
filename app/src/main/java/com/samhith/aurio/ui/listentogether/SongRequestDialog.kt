@@ -47,6 +47,7 @@ import coil3.request.crossfade
 import com.samhith.aurio.data.room.SongRequest
 import com.samhith.aurio.data.room.SongRequestType
 import com.samhith.aurio.ui.auth.aurioGlow
+import com.samhith.aurio.ui.theme.ClaySheet
 import com.samhith.aurio.ui.theme.ClayLabel
 import com.samhith.aurio.ui.theme.ClayPrimary
 import com.samhith.aurio.ui.theme.ClaySurface
@@ -73,13 +74,12 @@ fun SongRequestDialog(
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            ClaySurface,
-                            ClaySurface
+                            ClaySheet,
+                            ClaySheet
                         )
                     )
                 )
                 .border(1.2.dp, ClayInset, RoundedCornerShape(24.dp))
-                .aurioGlow(ClayPrimary, alpha = 0.35f, blurRadius = 24.dp)
                 .padding(20.dp)
         ) {
             Column(

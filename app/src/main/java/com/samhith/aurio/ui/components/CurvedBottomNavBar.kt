@@ -155,9 +155,9 @@ fun CurvedBottomNavBar(
                         path = path,
                         brush = Brush.linearGradient(
                             colors = listOf(
-                                Color(0xD8FFFFFF), // 85% translucent frosted glass at light source
-                                Color(0xA4F8F7FD), // 64% translucent diffusion
-                                Color(0x90ECE8F8)  // 56% translucent glass base
+                                Color(0xFAFFFFFF), // nearly solid, so the page behind stays out of the labels
+                                Color(0xF8FAF9FE),
+                                Color(0xF6F1EEFA)
                             ),
                             start = Offset(0f, 0f),
                             end = Offset(size.width * 0.85f, size.height)
