@@ -15,6 +15,7 @@ shared/build/
 .cxx
 local.properties
 *.apk
+!download/Aurio.apk
 *.aab
 
 

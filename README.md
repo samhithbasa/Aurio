@@ -2,6 +2,11 @@
 
 A music player for Android, written in Kotlin with Jetpack Compose, with rooms where friends hear the same song at the same moment.
 
+## Download
+**[Download Aurio for Android](https://raw.githubusercontent.com/samhithbasa/Aurio/main/download/Aurio.apk)** (29 MB)
+
+Open the downloaded file on your phone. Android may ask you to allow installing apps from your browser.
+
 ## What it does
 - Search and play music, playlists, downloads and your own files
 - **Listen Together**: rooms with chat and song requests, kept in time by a shared clock
